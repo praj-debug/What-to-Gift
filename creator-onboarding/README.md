@@ -1,6 +1,6 @@
 # Creator onboarding
 
-The creator Google Form is now connected to the website. The public form is embedded in the Creator Partner section, with a direct link if visitors prefer to open it separately.
+The creator Google Form is now connected to the website. The compact Creator Partner section at the bottom of the homepage links directly to the public form, which opens in a separate tab.
 
 Respondent link: https://forms.gle/pez79Auv3ARCAV3Z9
 Responses are managed in the owner's linked Google Sheets response spreadsheet; its URL is deliberately not included in the website or repository.
