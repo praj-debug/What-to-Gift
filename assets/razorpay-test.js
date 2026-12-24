@@ -24,11 +24,14 @@
   const keyId = 'rzp_test_UFo8sgjJ4JtNOZ';
   let busy = false, pending = null, sdkPromise;
   function message(text) { status.textContent = text; status.hidden = !isTest || reviewMode === 'shortlist' || !text; }
-  function items() { return gifts.filter(g => basketQty(g.id)).map(g => ({id:g.id, quantity:basketQty(g.id), price:g.price, actual:g.actual})); }
+  function items() { return gifts.filter(g => basketQty(g.id)).map(g => ({id:g.id, quantity:basketQty(g.id), price:g.price, actual:g.actual,digital:!!g.digital})); }
   function update() {
     const basket = items(), subtotal = basket.reduce((s,i)=>s+i.price*i.quantity,0);
     const visible = isTest && reviewMode === 'cart';
     deliveryPanel.hidden = !visible || !basket.length;
+    const digitalOnly=basket.length>0&&basket.every(i=>i.digital);
+    const shipping=document.getElementById('shippingFields');shipping.hidden=digitalOnly;shipping.disabled=digitalOnly;
+    document.getElementById('deliveryHeading').textContent=digitalOnly?'Contact details (digital product)':'Contact & delivery details';
     if (!isTest) { button.hidden = reviewMode === 'shortlist'; button.disabled = true; button.textContent = 'Online payment — coming soon'; button.title = 'Razorpay is not configured yet'; button.style.opacity='.55'; button.style.cursor='not-allowed'; retry.hidden=true; status.hidden=true; return; }
     button.hidden = !visible;
     retry.hidden = !visible || !pending || busy;
@@ -39,7 +42,7 @@
     if (!api) message('Test checkout backend not connected. COD preview is unchanged.');
     else if (basket.some(i=>!i.actual)) message('Remove concept gifts to run a test payment; their prices are estimated.');
     else if (!basket.length) message('Add an available gift to test payment.');
-    else if (!status.dataset.result) message('Simulated payment only. Item subtotal; shipping excluded. Nothing will be dispatched.');
+    else if (!status.dataset.result) message(digitalOnly?'Simulated digital payment only. No shipping, live charge or file delivery.':'Simulated payment only. Item subtotal; shipping excluded. Nothing will be dispatched.');
   }
   window.updateTestCheckout = update;
   async function post(path, body) {

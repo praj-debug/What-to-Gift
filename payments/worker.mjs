@@ -1,7 +1,7 @@
 // What to Gift — Razorpay TEST MODE ONLY. No dispatch or real order fulfilment.
 const KEY_ID = 'rzp_test_UFo8sgjJ4JtNOZ';
 const ORIGIN = 'https://praj-debug.github.io';
-const CATALOG = Object.freeze({calendar: 14900, futures: 29900});
+const CATALOG = Object.freeze({calendar: 14900, futures: 29900, 'little-reset': 4900});
 const encoder = new TextEncoder();
 const idPattern = /^(order|pay)_[A-Za-z0-9]{1,64}$/;
 function fail(message, status = 400) { throw Object.assign(new Error(message), {status}); }
@@ -13,7 +13,7 @@ function json(data, status = 200) {
   }});
 }
 function quote(items) {
-  if (!Array.isArray(items) || !items.length || items.length > 2) fail('Select available products only.');
+  if (!Array.isArray(items) || !items.length || items.length > Object.keys(CATALOG).length) fail('Select available products only.');
   const seen = new Set();
   let amount = 0;
   for (const item of items) {
@@ -63,7 +63,7 @@ async function verifyOrder(env, body) {
   if (typeof orderId !== 'string' || !idPattern.test(orderId) || !orderId.startsWith('order_') ||
       razorpay_order_id !== orderId || typeof razorpay_payment_id !== 'string' ||
       !idPattern.test(razorpay_payment_id) || !razorpay_payment_id.startsWith('pay_') ||
-      !Number.isSafeInteger(amount) || amount < 14900 ||
+      !Number.isSafeInteger(amount) || amount < 4900 ||
       typeof receipt !== 'string' || !/^wtg_test_[a-f0-9]{24}$/.test(receipt)) fail('Invalid verification request.');
   const key = await macKey(env.RAZORPAY_KEY_SECRET);
   if (!(await verify(key,contextMessage(orderId,amount,receipt),token)) ||

@@ -24,6 +24,7 @@ const verify={...ctx,razorpay_order_id:ctx.orderId,razorpay_payment_id:payment.i
 assert.equal((await (await request('/verify',verify)).json()).verified,true);
 mockStatus='authorized'; assert.equal((await (await request('/verify',verify)).json()).verified,false);mockStatus='captured';
 payment.amount=1;assert.equal((await request('/verify',verify)).status,409);payment.amount=ctx.amount;
+const digital=await request('/orders',{items:[{id:'little-reset',quantity:1}],amount:19900});assert.equal(digital.status,200);const digitalCtx=await digital.json();assert.equal(digitalCtx.amount,4900);payment={id:'pay_ABC123',order_id:digitalCtx.orderId,amount:4900,currency:'INR',amount_refunded:0};const digitalSig=createHmac('sha256',secret).update(digitalCtx.orderId+'|'+payment.id).digest('hex');assert.equal((await(await request('/verify',{...digitalCtx,razorpay_order_id:digitalCtx.orderId,razorpay_payment_id:payment.id,razorpay_signature:digitalSig})).json()).verified,true);
 const old=calls;
 assert.equal((await request('/verify',{...verify,amount:1})).status,400);
 assert.equal((await request('/verify',{...verify,razorpay_signature:'0'.repeat(64)})).status,403);
