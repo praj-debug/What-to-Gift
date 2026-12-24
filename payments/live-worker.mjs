@@ -1,6 +1,7 @@
 // Production checkout candidate. Disabled unless all live runtime configuration is present.
 // Never commit API credentials; keep them in Cloudflare Worker Secrets.
-const ORIGIN = 'https://praj-debug.github.io';
+const ORIGIN = 'https://praj-debug.github.io'; // preview only
+function storeOrigin(env){try{const u=new URL(env.STORE_ORIGIN||'');if(u.protocol==='https:'&&u.pathname==='/'&&!u.search&&!u.hash&&!u.username&&!u.password&&!u.hostname.endsWith('.github.io'))return u.origin}catch{}return null;}
 const CATALOG = Object.freeze({calendar:14900,futures:29900,'little-reset':4900});
 const encoder=new TextEncoder();
 const orderRe=/^order_[A-Za-z0-9]{1,64}$/;
@@ -16,7 +17,7 @@ function config(env){
  const fee=/^\d+$/.test(shipping)?Number(shipping):null;
  const digital=env.DIGITAL_FULFILMENT_ENABLED==='true'&&!!env.DIGITAL_DELIVERY_LABEL?.trim()&&((env.DIGITAL_DELIVERY_MODE==='download'&&!!(env.DIGITAL_KV||env.DIGITAL_FILES))||env.DIGITAL_DELIVERY_MODE==='manual');
  const physical=env.PHYSICAL_FULFILMENT_ENABLED==='true'&&Number.isSafeInteger(fee)&&fee>=0&&fee<=1000000&&!!env.PHYSICAL_DELIVERY_LABEL?.trim();
- const ready=env.LIVE_CHECKOUT_ENABLED==='true'&&!!env.DB;
+ const ready=env.LIVE_CHECKOUT_ENABLED==='true'&&!!env.DB&&!!storeOrigin(env);
  const online=ready&&/^rzp_live_[A-Za-z0-9]+$/.test(env.RAZORPAY_KEY_ID||'')&&!!env.RAZORPAY_KEY_SECRET&&!!env.RAZORPAY_WEBHOOK_SECRET;
  const cod=ready&&physical&&env.COD_ENABLED==='true';
  const codBasis=env.COD_LIMIT_BASIS==='subtotal'?'subtotal':'total';
@@ -176,12 +177,12 @@ async function uploadJournal(request,env){
  await env.DIGITAL_KV.put('little-reset.zip',bytes);
  return new Response('Journal uploaded securely. Disable DIGITAL_UPLOAD_ENABLED now.',{headers:{'Cache-Control':'no-store'}});
 }
-export default {async fetch(request,env){
+async function handleRequest(request,env){
  try{
   const path=new URL(request.url).pathname;
   if(path==='/webhook')return await webhook(request,env);
   if(path==='/admin/upload-journal')return await uploadJournal(request,env);
-  if(request.headers.get('Origin')!==ORIGIN)return json({error:'Origin not allowed.'},403);
+  if(request.headers.get('Origin')!==(storeOrigin(env)||ORIGIN))return json({error:'Origin not allowed.'},403);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:json({}).headers});
   if(path==='/config'&&request.method==='GET')return json(config(env));
   if(request.method!=='POST')return json({error:'Method not allowed.'},405);
@@ -199,4 +200,9 @@ export default {async fetch(request,env){
   const r=await getByRef(env,b.reference);if(!r){const cod=await getCod(env,b.reference);if(!cod)fail('Order not found.',404);return json(codResult(cod));}
   return json({reference:r.reference,status:r.status,verified:r.status==='paid',amount:r.amount,paymentId:r.payment_id||null,...(r.status==='paid'?{items:JSON.parse(r.details).items,digitalDownload:env.DIGITAL_DELIVERY_MODE==='download'&&JSON.parse(r.details).items.some(i=>i.id==='little-reset')}: {})});
  }catch(e){return json({error:e.status?e.message:'Checkout temporarily unavailable.'},e.status||500)}
+}
+export default {async fetch(request,env){
+ const response=await handleRequest(request,env);const headers=new Headers(response.headers);headers.delete('Access-Control-Allow-Origin');
+ const allowed=storeOrigin(env)||ORIGIN;if(request.headers.get('Origin')===allowed)headers.set('Access-Control-Allow-Origin',allowed);
+ return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
 }};
