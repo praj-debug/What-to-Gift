@@ -5,8 +5,8 @@ import {readFileSync} from 'node:fs';
 import worker from './live-worker.mjs';
 const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));db.exec(readFileSync(new URL('./cod-migration.sql',import.meta.url),'utf8'));
 const DB={prepare(sql){return {bind(...args){const s=db.prepare(sql);return {first:async()=>s.get(...args)||null,run:async()=>({meta:{changes:Number(s.run(...args).changes)}})}}}}};
-const secret='mock-test-secret-not-real',whsecret='mock-webhook-secret-not-real',origin='https://praj-debug.github.io';
-const env={DB,RAZORPAY_KEY_ID:'rzp_live_mockonly',RAZORPAY_KEY_SECRET:secret,RAZORPAY_WEBHOOK_SECRET:whsecret,LIVE_CHECKOUT_ENABLED:'true',DIGITAL_FULFILMENT_ENABLED:'true',DIGITAL_DELIVERY_LABEL:'Download after verified payment',DIGITAL_DELIVERY_MODE:'download',DIGITAL_FILES:{head:async()=>({}),get:async()=>({body:new Uint8Array([1,2,3])})},PHYSICAL_FULFILMENT_ENABLED:'true',PHYSICAL_DELIVERY_LABEL:'Delivery arranged by store',SHIPPING_FEE_PAISE:'5900',COD_ENABLED:'true',COD_LIMIT_BASIS:'total'};
+const secret='mock-test-secret-not-real',whsecret='mock-webhook-secret-not-real',origin='https://mock-wtg.pages.dev';
+const env={DB,STORE_ORIGIN:origin,RAZORPAY_KEY_ID:'rzp_live_mockonly',RAZORPAY_KEY_SECRET:secret,RAZORPAY_WEBHOOK_SECRET:whsecret,LIVE_CHECKOUT_ENABLED:'true',DIGITAL_FULFILMENT_ENABLED:'true',DIGITAL_DELIVERY_LABEL:'Download after verified payment',DIGITAL_DELIVERY_MODE:'download',DIGITAL_FILES:{head:async()=>({}),get:async()=>({body:new Uint8Array([1,2,3])})},PHYSICAL_FULFILMENT_ENABLED:'true',PHYSICAL_DELIVERY_LABEL:'Delivery arranged by store',SHIPPING_FEE_PAISE:'5900',COD_ENABLED:'true',COD_LIMIT_BASIS:'total'};
 let seq=0,orders={},payments={},calls=0;
 globalThis.fetch=async(url,opts)=>{
  calls++;assert.equal(opts.headers.Authorization,'Basic '+btoa(env.RAZORPAY_KEY_ID+':'+secret));
@@ -20,6 +20,7 @@ const request=async(path,body,e=env,headers={})=>worker.fetch(new Request('https
 const contact={buyerName:'Example Buyer',buyerEmail:'example@example.com',buyerPhone:'9876543210',recipientName:'Example Recipient',addressLine1:'Test building',deliveryCity:'Mumbai',deliveryState:'Maharashtra',deliveryPin:'400001',updatePreference:'both'};
 const base={reference:'a'.repeat(32),items:[{id:'calendar',quantity:1},{id:'futures',quantity:1},{id:'little-reset',quantity:1}],contact,amount:55600};
 assert.equal((await (await request('/config',null,{...env,LIVE_CHECKOUT_ENABLED:'false'})).json()).enabled,false);
+assert.equal((await (await request('/config',null,{...env,STORE_ORIGIN:'https://praj-debug.github.io'},{Origin:'https://praj-debug.github.io'})).json()).enabled,false);
 assert.equal((await request('/orders',base,{...env,RAZORPAY_KEY_ID:'rzp_test_mock'})).status,503);
 assert.equal((await request('/orders',{...base,amount:1})).status,409);
 assert.equal((await request('/orders',{...base,items:[{id:'memory',quantity:1}]})).status,400);
