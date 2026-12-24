@@ -1,5 +1,5 @@
 # What to Gift — staged production checkout
-**Not yet live.** This branch is separate from the public GitHub Pages site. The original test checkout and COD preview are unchanged. Never enable live payment until merchant activation, fulfilment and the checklist below are confirmed.
+**Not yet live.** GitHub Pages remains a non-transactional catalogue and checkout preview (its terms prohibit ecommerce hosting). Deploy the commercial storefront to Cloudflare Pages, add its URL to Razorpay, and obtain verification before enabling checkout. The original test checkout is preserved for test mode. Never enable live payment until merchant activation, fulfilment and the checklist below are confirmed.
 
 ## Products
 - 2027 — The Year I Become Her: ₹149
@@ -15,6 +15,7 @@ In Razorpay India dashboard switch to Live Mode, generate API keys and confirm a
 
 | Name | Value |
 |---|---|
+| STORE_ORIGIN | Exact verified commercial storefront HTTPS origin, such as https://your-store.pages.dev (no path) |
 | RAZORPAY_KEY_ID | Live Key ID, starting with rzp_live_ |
 | RAZORPAY_KEY_SECRET | Secret (Razorpay Live Key Secret) |
 | RAZORPAY_WEBHOOK_SECRET | Secret (separate random webhook secret) |
@@ -22,7 +23,7 @@ In Razorpay India dashboard switch to Live Mode, generate API keys and confirm a
 | COD_ENABLED | false until COD fulfilment is confirmed |
 | COD_LIMIT_BASIS | total (final payable total below ₹300), or subtotal only with owner approval |
 | PHYSICAL_FULFILMENT_ENABLED | false until shipping zones, prices, stock and dispatch are confirmed |
-| SHIPPING_FEE_PAISE | proposed 5900 (₹59); confirm actual fee |
+| SHIPPING_FEE_PAISE | 0 (free shipping; owner confirmed) |
 | PHYSICAL_DELIVERY_LABEL | customer-visible, approved delivery timeline/coverage |
 | DIGITAL_FULFILMENT_ENABLED | false until actual delivery works |
 | DIGITAL_DELIVERY_MODE | download or manual |
@@ -37,9 +38,9 @@ In Razorpay Live Mode, configure the new HTTPS Worker URL plus `/webhook`, selec
 ## Configure and release
 1. Leave the main branch unchanged while deploying and checking the production Worker. Ensure the Worker rejects unauthorized origins, verifies payment signatures, and stores order details before Checkout opens.
 2. A basic per-IP rate limit is included for order creation; assess and configure additional bot prevention as needed; configure a privacy/retention policy, support contact, refunds/cancellation, inventory, shipping coverage/timeline, and order notification/fulfilment procedures. CORS alone is not authentication or rate limiting. Confirm no checkout can charge for unavailable stock. The candidate limits physical quantities to 20 and digital to one per order; replace with confirmed inventory constraints.
-3. Confirm actual fees and policies; set fulfilment flags and `LIVE_CHECKOUT_ENABLED=true` only when the merchant is ready. Set the deployed Worker origin (no path) in `assets/razorpay-config.js` as `window.WTG_LIVE_PAYMENT_API`; leave the test API configuration intact. The public site stays in preview if the endpoint is blank, unavailable or disabled. Update product descriptions/footer and customer-facing policy texts to reflect approved launch details.
+3. Confirm actual fees and policies; set fulfilment flags and `LIVE_CHECKOUT_ENABLED=true` only when the merchant is ready. The production Worker origin is already set in `assets/razorpay-config.js`; leave the test API configuration intact. Set `STORE_ORIGIN` to the new commercial domain after its verification and deploy the updated Worker code. The public site stays in preview if the endpoint is blank, unavailable or disabled. Update product descriptions/footer and customer-facing policy texts to reflect approved launch details.
 4. Verify test mode with the existing test integration. This live candidate's unit test runs without real transactions: `node payments/live-worker.test.mjs` (Node 24+). Once merchant access is ready, perform an owner-authorized low-value live checkout end-to-end, verify capture, webhook, durable order, buyer email/actual delivery and refund/support operations. No assistant-created real payments are part of this stage.
-5. Merge the staging branch into main and verify GitHub Pages only after launch readiness is confirmed.
+5. Publish the catalogue preview to GitHub Pages if desired, but do not enable transactions there. Deploy the same code to a commercial-compatible Cloudflare Pages project and verify the approved store domain end-to-end.
 
 ## Known limitations
 This is a staged implementation, not a deployed or security-audited production system. COD orders are stored separately in `cod_orders`, are not marked paid, and require manual confirmation and payment collection on delivery. The customer communication preference is stored; no automatic email/WhatsApp sending is implemented. Manual owner operations remain necessary for physical stock management and shipping, refunds, notifications, reconciliation of non-captured attempts, payment-window abandonment, expired order creation and customer support. No live API credentials, private product assets, database, webhook or payment transaction have been connected in this branch. Before public use, test real browser checkout, failure and recovery paths and download on desktop/mobile.
