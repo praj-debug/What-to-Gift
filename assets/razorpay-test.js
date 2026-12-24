@@ -4,6 +4,20 @@
   const button = document.getElementById('paymentButton');
   const status = document.getElementById('paymentStatus');
   const retry = document.getElementById('paymentRetry');
+  const deliveryPanel = document.getElementById('deliveryDetails');
+  const deliveryForm = document.getElementById('deliveryForm');
+  const demo = {buyerName:'Test Buyer',buyerEmail:'test@example.com',buyerPhone:'9999999999',recipientName:'Test Recipient',addressLine1:'Test Flat, Sample Building',addressLine2:'Sample locality',deliveryCity:'Mumbai',deliveryState:'Maharashtra',deliveryPin:'400001',deliveryNote:'Test delivery only',updatePreference:'both'};
+  document.getElementById('fillDemoDelivery').addEventListener('click',()=>{
+    for (const [id,value] of Object.entries(demo)) document.getElementById(id).value=value;
+  });
+  deliveryForm.addEventListener('submit',e=>e.preventDefault());
+  function validateDelivery(){
+    if (!isTest) return true;
+    return deliveryForm.reportValidity();
+  }
+  document.getElementById('codPreviewButton').addEventListener('click',e=>{
+    if (isTest && document.getElementById('codReceipt').hidden && !validateDelivery()) {e.stopImmediatePropagation();e.preventDefault();}
+  },true);
   const config = window.WTG_TEST_PAYMENT_API || '';
   let api = '';
   try { const url = new URL(config); if (url.protocol === 'https:' && url.hostname.endsWith('.workers.dev') && url.pathname === '/' && !url.search && !url.hash && !url.username && !url.password) api = url.origin; } catch {}
@@ -14,6 +28,7 @@
   function update() {
     const basket = items(), subtotal = basket.reduce((s,i)=>s+i.price*i.quantity,0);
     const visible = isTest && reviewMode === 'cart';
+    deliveryPanel.hidden = !visible || !basket.length;
     if (!isTest) { button.hidden = reviewMode === 'shortlist'; button.disabled = true; button.textContent = 'Online payment — coming soon'; button.title = 'Razorpay is not configured yet'; button.style.opacity='.55'; button.style.cursor='not-allowed'; retry.hidden=true; status.hidden=true; return; }
     button.hidden = !visible;
     retry.hidden = !visible || !pending || busy;
@@ -52,14 +67,14 @@
       if (result.verified === true && result.testMode === true && result.orderId === pending.orderId &&
           result.paymentId === pending.razorpay_payment_id && result.amount === pending.amount && result.currency === 'INR') {
         const id=result.paymentId; pending=null; status.dataset.result='success';
-        message('Test payment verified: '+id+'. No actual order or shipment. Cart has been preserved.');
+        message('Test payment verified: '+id+'. Contact and delivery details were previewed only. No actual order, shipment or tracking notification. Cart preserved.');
       } else { message('Payment not yet captured or verified. Check Razorpay Test Mode, then retry verification; do not pay again.'); }
     } catch(e) { message('Verification unavailable: '+e.message+' Retry verification; do not pay again.'); }
     finally {busy=false;update();}
   }
   retry.addEventListener('click',check);
   button.addEventListener('click',async () => {
-    if (button.disabled || !isTest) return;
+    if (button.disabled || !isTest || !validateDelivery()) return;
     const basket=items(), subtotal=basket.reduce((s,i)=>s+i.price*i.quantity,0)*100;
     busy=true; delete status.dataset.result; update(); message('Creating a test payment order…');
     try {
