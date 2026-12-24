@@ -14,10 +14,14 @@ const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:
 function config(env){
  const shipping=String(env.SHIPPING_FEE_PAISE??'');
  const fee=/^\d+$/.test(shipping)?Number(shipping):null;
- const digital=env.DIGITAL_FULFILMENT_ENABLED==='true'&&!!env.DIGITAL_DELIVERY_LABEL?.trim()&&((env.DIGITAL_DELIVERY_MODE==='download'&&!!env.DIGITAL_FILES)||env.DIGITAL_DELIVERY_MODE==='manual');
+ const digital=env.DIGITAL_FULFILMENT_ENABLED==='true'&&!!env.DIGITAL_DELIVERY_LABEL?.trim()&&((env.DIGITAL_DELIVERY_MODE==='download'&&!!(env.DIGITAL_KV||env.DIGITAL_FILES))||env.DIGITAL_DELIVERY_MODE==='manual');
  const physical=env.PHYSICAL_FULFILMENT_ENABLED==='true'&&Number.isSafeInteger(fee)&&fee>=0&&fee<=1000000&&!!env.PHYSICAL_DELIVERY_LABEL?.trim();
- const ready=env.LIVE_CHECKOUT_ENABLED==='true'&&/^rzp_live_[A-Za-z0-9]+$/.test(env.RAZORPAY_KEY_ID||'')&&!!env.RAZORPAY_KEY_SECRET&&!!env.RAZORPAY_WEBHOOK_SECRET&&!!env.DB;
- return {enabled:ready&&(digital||physical),products:ready?Object.keys(CATALOG).filter(id=>id==='little-reset'?digital:physical):[],shippingFee:physical?fee:null,digitalDelivery:digital?env.DIGITAL_DELIVERY_LABEL.trim():null,digitalMode:digital?env.DIGITAL_DELIVERY_MODE:null,physicalDelivery:physical?env.PHYSICAL_DELIVERY_LABEL.trim():null};
+ const ready=env.LIVE_CHECKOUT_ENABLED==='true'&&!!env.DB;
+ const online=ready&&/^rzp_live_[A-Za-z0-9]+$/.test(env.RAZORPAY_KEY_ID||'')&&!!env.RAZORPAY_KEY_SECRET&&!!env.RAZORPAY_WEBHOOK_SECRET;
+ const cod=ready&&physical&&env.COD_ENABLED==='true';
+ const codBasis=env.COD_LIMIT_BASIS==='subtotal'?'subtotal':'total';
+ const products=Object.keys(CATALOG).filter(id=>id==='little-reset'?online&&digital:(online||cod)&&physical);
+ return {enabled:products.length>0,online,cod,codLimit:30000,codBasis,products,shippingFee:physical?fee:null,digitalDelivery:digital?env.DIGITAL_DELIVERY_LABEL.trim():null,digitalMode:digital?env.DIGITAL_DELIVERY_MODE:null,physicalDelivery:physical?env.PHYSICAL_DELIVERY_LABEL.trim():null};
 }
 function quote(env,items){
  const cfg=config(env);
@@ -35,9 +39,10 @@ function quote(env,items){
 function contact(body,physical){
  if(!body||typeof body!=='object')fail('Contact details required.');
  const field=(id,n,required=true)=>{const v=typeof body[id]==='string'?body[id].trim():'';if((required&&!v)||v.length>n)fail('Invalid '+id+'.');return v};
- const c={buyerName:field('buyerName',100),buyerEmail:field('buyerEmail',150),buyerPhone:field('buyerPhone',10),personalisation:field('personalisation',500,false)};
+ const c={buyerName:field('buyerName',100),buyerEmail:field('buyerEmail',150),buyerPhone:field('buyerPhone',10),personalisation:field('personalisation',500,false),updatePreference:field('updatePreference',10)};
+ if(!['email','whatsapp','both'].includes(c.updatePreference))fail('Select your preferred order update channel.');
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.buyerEmail)||!(/^[6-9]\d{9}$/).test(c.buyerPhone))fail('Enter valid email and Indian mobile.');
- if(physical){Object.assign(c,{recipientName:field('recipientName',100),addressLine1:field('addressLine1',180),addressLine2:field('addressLine2',180,false),deliveryCity:field('deliveryCity',80),deliveryState:field('deliveryState',80),deliveryPin:field('deliveryPin',6),deliveryNote:field('deliveryNote',250,false)});if(!/^[1-9]\d{5}$/.test(c.deliveryPin))fail('Invalid delivery PIN.');}
+ if(physical){Object.assign(c,{recipientName:field('recipientName',100),addressLine1:field('addressLine1',180),addressLine2:field('addressLine2',180,false),deliveryCity:field('deliveryCity',80),deliveryState:field('deliveryState',80),deliveryPin:field('deliveryPin',6),deliveryNote:field('deliveryNote',250,false),deliveryCountry:'India'});if(!/^[1-9]\d{5}$/.test(c.deliveryPin))fail('Invalid delivery PIN.');}
  return c;
 }
 async function validMac(secret,message,signature){
@@ -56,8 +61,9 @@ const getByOrder=(env,id)=>env.DB.prepare('SELECT * FROM orders WHERE razorpay_o
 const details=(env,r)=>({reference:r.reference,orderId:r.razorpay_order_id,amount:r.amount,currency:'INR',keyId:env.RAZORPAY_KEY_ID,status:r.status,shipping:r.shipping,paymentId:r.payment_id||null});
 async function makeOrder(env,body){
  if(!refRe.test(body.reference||''))fail('Invalid order reference.');
+ if(!config(env).online)fail('Online payments are not open.',503);
  const q=quote(env,body.items),c=contact(body.contact,q.physical);
- if(body.items.some(i=>i.id==='little-reset')&&env.DIGITAL_DELIVERY_MODE==='download'&&!(await env.DIGITAL_FILES.head('little-reset.zip')))fail('Digital file temporarily unavailable.',503);
+ if(body.items.some(i=>i.id==='little-reset')&&env.DIGITAL_DELIVERY_MODE==='download'&&!(await digitalExists(env)))fail('Digital file temporarily unavailable.',503);
  if(body.amount!==q.amount)fail('Price changed; review your total before paying.',409);
  const packed=JSON.stringify({items:body.items.map(i=>({id:i.id,quantity:i.quantity})),contact:c});
  const previous=await getByRef(env,body.reference);
@@ -73,6 +79,38 @@ async function makeOrder(env,body){
  if(!orderRe.test(order.id)||order.amount!==q.amount||order.currency!=='INR'||order.receipt!==receipt)fail('Unexpected payment order response.',502);
  await env.DB.prepare('UPDATE orders SET razorpay_order_id=?,status=? WHERE reference=?').bind(order.id,'created',body.reference).run();
  return details(env,await getByRef(env,body.reference));
+}
+const getCod=(env,ref)=>env.DB.prepare('SELECT * FROM cod_orders WHERE reference = ?').bind(ref).first();
+function codResult(r){return {reference:r.reference,status:r.status,method:'cod',amount:r.amount,shipping:r.shipping,items:JSON.parse(r.details).items,verified:false}}
+async function makeCod(env,b){
+ if(!refRe.test(b.reference||''))fail('Invalid order reference.');
+ const cfg=config(env); if(!cfg.cod)fail('Cash on delivery is not open.',503);
+ const q=quote(env,b.items);
+ if(!q.physical||b.items.some(i=>i.id==='little-reset')||(cfg.codBasis==='subtotal'?q.subtotal:q.amount)>=cfg.codLimit)fail('COD is available only for eligible physical orders below ₹300.',400);
+ if(b.amount!==q.amount)fail('Price changed; review your total.',409);
+ const c=contact(b.contact,true),packed=JSON.stringify({items:b.items.map(i=>({id:i.id,quantity:i.quantity})),contact:c});
+ const existing=await getCod(env,b.reference);
+ if(existing){if(existing.details!==packed||existing.amount!==q.amount)fail('Order details changed.',409);return codResult(existing);}
+ await env.DB.prepare('INSERT OR IGNORE INTO cod_orders(reference,details,amount,shipping,status,created_at) VALUES(?,?,?,?,?,?)').bind(b.reference,packed,q.amount,q.shipping,'cod_pending',new Date().toISOString()).run();
+ const saved=await getCod(env,b.reference);
+ if(!saved||saved.details!==packed||saved.amount!==q.amount)fail('Order could not be recorded.',409);
+ return codResult(saved);
+}
+async function limitCheckout(request,env){
+ const ip=request.headers.get('CF-Connecting-IP')||'unknown';
+ const salt=env.RAZORPAY_WEBHOOK_SECRET||env.RAZORPAY_KEY_SECRET;
+ if(!salt)fail('Checkout security not configured.',503);
+ const bytes=await crypto.subtle.digest('SHA-256',encoder.encode(salt+'|'+ip));
+ const hash=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('');
+ const bucket=Math.floor(Date.now()/600000);
+ const row=await env.DB.prepare('INSERT INTO checkout_limits(ip_hash,bucket,count) VALUES(?,?,1) ON CONFLICT(ip_hash,bucket) DO UPDATE SET count=count+1 RETURNING count').bind(hash,bucket).first();
+ if(!row||row.count>15)fail('Too many checkout attempts. Please wait ten minutes.',429);
+ await env.DB.prepare('DELETE FROM checkout_limits WHERE bucket < ?').bind(bucket-144).run();
+}
+async function digitalExists(env){
+ if(env.DIGITAL_KV)return !!(await env.DIGITAL_KV.get('little-reset.zip',{type:'arrayBuffer'}));
+ if(env.DIGITAL_FILES)return !!(await env.DIGITAL_FILES.head('little-reset.zip'));
+ return false;
 }
 async function reconcile(env,r,paymentId){
  if(!payRe.test(paymentId))fail('Invalid payment.');
@@ -109,34 +147,56 @@ async function webhook(request,env){
  return json({received:true});
 }
 async function download(env,b){
- if(!refRe.test(b.reference||'')||!env.DIGITAL_FILES||env.DIGITAL_DELIVERY_MODE!=='download')fail('Download not available.',404);
+ if(!refRe.test(b.reference||'')||!(env.DIGITAL_KV||env.DIGITAL_FILES)||env.DIGITAL_DELIVERY_MODE!=='download')fail('Download not available.',404);
  const r=await getByRef(env,b.reference);
  if(!r||r.status!=='paid'||!payRe.test(r.payment_id||'')||!JSON.parse(r.details).items.some(i=>i.id==='little-reset'))fail('Verified digital purchase required.',403);
  const p=await razor(env,'payments/'+r.payment_id);
  if(p.id!==r.payment_id||p.order_id!==r.razorpay_order_id||p.status!=='captured'||p.amount!==r.amount||p.currency!=='INR'||(p.amount_refunded||0)!==0)fail('Payment not eligible for download.',403);
- const obj=await env.DIGITAL_FILES.get('little-reset.zip');
- if(!obj)fail('Digital file temporarily unavailable. Contact the store.',503);
- return new Response(obj.body,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="The-Little-Reset-2027.zip"','Cache-Control':'private, no-store','Access-Control-Allow-Origin':ORIGIN,'Vary':'Origin'}});
+ const content=env.DIGITAL_KV?await env.DIGITAL_KV.get('little-reset.zip',{type:'arrayBuffer'}):(await env.DIGITAL_FILES.get('little-reset.zip'))?.body;
+ if(!content)fail('Digital file temporarily unavailable. Contact the store.',503);
+ return new Response(content,{headers:{'Content-Type':'application/zip','Content-Disposition':'attachment; filename="The-Little-Reset-2027.zip"','Cache-Control':'private, no-store','Access-Control-Allow-Origin':ORIGIN,'Vary':'Origin'}});
+}
+// One-time private KV upload. Keep the route off after uploading.
+const PRODUCT_SHA256='4756d772b9c2e78e947c4acb364c4d6aa01647356c6cbff824f1f97471bc07da';
+async function uploadJournal(request,env){
+ if(env.DIGITAL_UPLOAD_ENABLED!=='true'||!env.DIGITAL_KV||typeof env.DIGITAL_UPLOAD_TOKEN!=='string'||env.DIGITAL_UPLOAD_TOKEN.length<32)return new Response('Upload disabled.',{status:404});
+ if(request.method==='GET')return new Response(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Private product upload</title><style>body{font:16px system-ui;max-width:550px;padding:24px;margin:30px auto;color:#37202a;background:#fffaf7}label{display:block;margin:16px 0}input,button{font:inherit}button{background:#76293e;color:white;border:0;padding:12px 18px;border-radius:8px}#result{white-space:pre-wrap}</style><h1>Private journal upload</h1><p>Upload the original Little Reset ZIP. Only the store administrator can upload it.</p><form><label>One-time private upload token <input type="password" id="token" required minlength="32" autocomplete="off"></label><label>Original ZIP file <input id="file" type="file" accept=".zip,application/zip" required></label><button>Upload securely</button></form><p id="result" role="status"></p><script>const form=document.querySelector('form'),out=document.querySelector('#result');form.onsubmit=async e=>{e.preventDefault();const file=document.querySelector('#file').files[0],token=document.querySelector('#token');out.textContent='Uploading…';try{const r=await fetch(location.pathname,{method:'POST',headers:{'Content-Type':'application/zip','X-Upload-Token':token.value},body:file});out.textContent=await r.text();if(r.ok){token.value='';form.hidden=true}}catch{out.textContent='Upload failed.'}};</script>`,{headers:{'Content-Type':'text/html;charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'"}});
+ if(request.method!=='POST')return new Response('Method not allowed.',{status:405});
+ const provided=request.headers.get('X-Upload-Token')||'';
+ if(provided.length>512)return new Response('Unauthorized.',{status:403});
+ const a=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(provided))),b=new Uint8Array(await crypto.subtle.digest('SHA-256',encoder.encode(env.DIGITAL_UPLOAD_TOKEN)));
+ let diff=0;for(let i=0;i<a.length;i++)diff|=a[i]^b[i];
+ if(diff)return new Response('Unauthorized.',{status:403});
+ if(!request.headers.get('Content-Type')?.startsWith('application/zip'))return new Response('ZIP required.',{status:415});
+ const length=Number(request.headers.get('Content-Length')||0);if(length>5000000)return new Response('File too large.',{status:413});
+ const bytes=await request.arrayBuffer();
+ if(bytes.byteLength!==4410536)return new Response('Please select the exact original 4.4 MB journal ZIP.',{status:400});
+ const digest=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),x=>x.toString(16).padStart(2,'0')).join('');
+ if(digest!==PRODUCT_SHA256)return new Response('This is not the verified journal file.',{status:400});
+ await env.DIGITAL_KV.put('little-reset.zip',bytes);
+ return new Response('Journal uploaded securely. Disable DIGITAL_UPLOAD_ENABLED now.',{headers:{'Cache-Control':'no-store'}});
 }
 export default {async fetch(request,env){
  try{
   const path=new URL(request.url).pathname;
   if(path==='/webhook')return await webhook(request,env);
+  if(path==='/admin/upload-journal')return await uploadJournal(request,env);
   if(request.headers.get('Origin')!==ORIGIN)return json({error:'Origin not allowed.'},403);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:json({}).headers});
   if(path==='/config'&&request.method==='GET')return json(config(env));
   if(request.method!=='POST')return json({error:'Method not allowed.'},405);
-  if(!['/orders','/verify','/status','/download'].includes(path))return json({error:'Not found.'},404);
-  if(!env.DB||!/^rzp_live_/.test(env.RAZORPAY_KEY_ID||'')||!env.RAZORPAY_KEY_SECRET)return json({error:'Live checkout not configured.'},503);
+  if(!['/orders','/verify','/status','/download','/cod'].includes(path))return json({error:'Not found.'},404);
+  if(!env.DB)return json({error:'Order database not configured.'},503);
+  if(['/orders','/verify','/download'].includes(path)&&(!/^rzp_live_/.test(env.RAZORPAY_KEY_ID||'')||!env.RAZORPAY_KEY_SECRET))return json({error:'Live checkout not configured.'},503);
   if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail('JSON required.',415);
   const raw=await request.text();if(raw.length>8192)fail('Request too large.',413);
   let b;try{b=JSON.parse(raw)}catch{fail('Invalid JSON.')}
   if(!b||typeof b!=='object'||Array.isArray(b))fail('Invalid request.');
-  if(path==='/orders')return json(await makeOrder(env,b));
+  if(path==='/orders'||path==='/cod'){await limitCheckout(request,env);return json(path==='/orders'?await makeOrder(env,b):await makeCod(env,b));}
   if(path==='/verify')return json(await verifyCheckout(env,b));
   if(path==='/download')return await download(env,b);
   if(!refRe.test(b.reference||''))fail('Invalid order reference.');
-  const r=await getByRef(env,b.reference);if(!r)fail('Order not found.',404);
+  const r=await getByRef(env,b.reference);if(!r){const cod=await getCod(env,b.reference);if(!cod)fail('Order not found.',404);return json(codResult(cod));}
   return json({reference:r.reference,status:r.status,verified:r.status==='paid',amount:r.amount,paymentId:r.payment_id||null,...(r.status==='paid'?{items:JSON.parse(r.details).items,digitalDownload:env.DIGITAL_DELIVERY_MODE==='download'&&JSON.parse(r.details).items.some(i=>i.id==='little-reset')}: {})});
  }catch(e){return json({error:e.status?e.message:'Checkout temporarily unavailable.'},e.status||500)}
 }};
