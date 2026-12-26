@@ -11,6 +11,7 @@ let seq=0,orders={},payments={},calls=0;
 globalThis.fetch=async(url,opts)=>{
  calls++;assert.equal(opts.headers.Authorization,'Basic '+btoa(env.RAZORPAY_KEY_ID+':'+secret));
  const route=url.split('/v1/')[1];
+ if(route==='orders?count=1')return Response.json({entity:'collection',count:0,items:[]});
  if(route==='orders'){const b=JSON.parse(opts.body);const id='order_MOCK'+(++seq);orders[id]={...b,id,status:'created',amount_paid:0};return Response.json(orders[id]);}
  if(route.startsWith('orders/'))return Response.json(orders[route.slice(7)]);
  if(route.startsWith('payments/'))return Response.json(payments[route.slice(9)]);
@@ -68,3 +69,34 @@ assert.equal((await worker.fetch(new Request('https://example.workers.dev/admin/
 assert.equal((await worker.fetch(new Request('https://example.workers.dev/admin/upload-journal',{method:'POST',headers:{'Content-Type':'application/zip','X-Upload-Token':'bad'},body:new Uint8Array([1])}),{...env,DIGITAL_KV:mockKv,DIGITAL_UPLOAD_ENABLED:'true',DIGITAL_UPLOAD_TOKEN:token})).status,403);
 console.log('PASS: COD persisted once, total < ₹300, physical-only, preference validation, eligible COD status, private KV upload gated.');
 console.log('PASS: gated live mode, server-side price & shipping, availability, origin, one digital copy, idempotent order creation, capture/signature, webhook retry, private download & refund check.');
+
+const ownerHost='https://what-to-gift-payments-live.prajumane114.workers.dev';
+const ownerToken='c'.repeat(40), ownerEnv={...env,LIVE_CHECKOUT_ENABLED:'false',OWNER_CHECKOUT_TOKEN:ownerToken,OWNER_CHECKOUT_EXPIRES_AT:new Date(Date.now()+86400000).toISOString()};
+const ownerReq=(route,b={},extra={},e=ownerEnv,host=ownerHost)=>worker.fetch(new Request(host+'/owner/'+route,{method:'POST',headers:{Origin:ownerHost,'Content-Type':'application/json','X-Owner-Checkout':ownerToken,'CF-Connecting-IP':'192.0.2.22',...extra},body:JSON.stringify(b)}),e);
+const ownerPage=await worker.fetch(new Request(ownerHost+'/owner-checkout'),ownerEnv);assert.equal(ownerPage.status,200);assert((await ownerPage.text()).includes('PRIVATE OWNER ACCESS'));
+assert.equal((await ownerReq('config',{}, {'X-Owner-Checkout':'bad'})).status,403);
+assert.equal((await ownerReq('config',{}, {Origin:'https://untrusted.example'})).status,403);
+assert.equal((await ownerReq('config',{}, {},{...ownerEnv,OWNER_CHECKOUT_EXPIRES_AT:'2000-01-01T00:00:00Z'})).status,403);
+assert.equal((await ownerReq('config',{}, {},{...ownerEnv,LIVE_CHECKOUT_ENABLED:'true'})).status,403);
+assert.equal((await ownerReq('config',{}, {},ownerEnv,'https://other.workers.dev')).status,404);
+assert.deepEqual(await (await ownerReq('config')).json(),{ready:true,products:['calendar','futures','little-reset'],shippingFee:5000,live:true});
+const ownerBody={...base,reference:'f'.repeat(32),amount:54700};
+let before=calls;
+assert.equal((await ownerReq('orders',{...ownerBody,amount:1})).status,409);
+assert.equal((await ownerReq('orders',{...ownerBody,items:[{id:'calendar',quantity:2}]})).status,400);
+assert.equal((await ownerReq('orders',{...ownerBody,contact:{...contact,deliveryState:'Gujarat'}})).status,400);
+assert.equal((await request('/orders',ownerBody,ownerEnv)).status,503);
+assert.equal(calls,before);
+const o=await ownerReq('orders',ownerBody);assert.equal(o.status,200);const od=await o.json();assert.equal(od.amount,54700);assert.equal(od.shipping,5000);assert.equal(orders[od.orderId].notes.purpose,'PRIVATE_OWNER_ORDER');assert.equal(JSON.parse(db.prepare('SELECT details FROM orders WHERE reference=?').get(ownerBody.reference).details).ownerOrder,true);
+assert.equal((await (await ownerReq('orders',ownerBody)).json()).orderId,od.orderId);
+assert.equal((await ownerReq('status',{reference:base.reference})).status,404);
+assert.equal((await ownerReq('status',{reference:ownerBody.reference},{'X-Owner-Checkout':'bad'})).status,403);
+const ownPid='pay_OWNERMOCK';payments[ownPid]={id:ownPid,order_id:od.orderId,amount:54700,currency:'INR',status:'captured',amount_refunded:0};orders[od.orderId].status='paid';orders[od.orderId].amount_paid=54700;
+const ownVerify={reference:ownerBody.reference,razorpay_order_id:od.orderId,razorpay_payment_id:ownPid,razorpay_signature:createHmac('sha256',secret).update(od.orderId+'|'+ownPid).digest('hex')};
+assert.equal((await ownerReq('verify',{...ownVerify,razorpay_signature:'0'.repeat(64)})).status,403);
+assert.equal((await (await ownerReq('verify',ownVerify)).json()).verified,true);
+assert.equal((await (await ownerReq('status',{reference:ownerBody.reference})).json()).verified,true);
+const onlyDigital={reference:'1'.repeat(32),items:[{id:'little-reset',quantity:1}],amount:4900,contact};
+assert.equal((await (await ownerReq('orders',onlyDigital)).json()).shipping,0);
+assert.equal((await (await request('/config',null,ownerEnv)).json()).enabled,false);
+console.log('PASS: owner-only token + expiry + exact host/origin, public checkout closed, verified live credential lookup, 3 item prices, flat shipping, quantity and Maharashtra constraints, marked owner order, signature, capture and private status.');
