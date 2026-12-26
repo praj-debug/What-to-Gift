@@ -1,6 +1,6 @@
 # Razorpay Test Mode setup — What to Gift
 
-This integration is intentionally a test-only sandbox. The regular shop and its existing COD preview are unchanged. No real order, dispatch, fulfilment, shipping fee or customer information is collected by the backend. Only the two priced physical products (calendar ₹149 and Twelve Little Futures ₹299) can be tested; concept gifts are excluded. Cart quantities are validated and prices are recalculated on the server.
+This integration is intentionally a test-only sandbox. The regular shop and its existing COD preview are unchanged. No real order, dispatch, fulfilment, shipping fee or customer information is collected by the backend. The three priced products (calendar ₹149, Twelve Little Futures ₹299 and The Little Reset ₹49) can be tested; concept gifts are excluded. Cart quantities are validated and prices are recalculated on the server.
 
 ## Deploy the free-tier Worker
 
@@ -25,3 +25,7 @@ This integration is intentionally a test-only sandbox. The regular shop and its 
 The Worker accepts only the store origin in browsers, uses a server-side catalog, creates INR orders, authenticates requests to Razorpay with the backend secret, and verifies the Razorpay HMAC with a signed server order context. It additionally checks the captured payment and paid order through Razorpay APIs, including currency, amount, order ID and test marker. Never ship from this demo. Browser origin restrictions are not authentication; public test endpoints can be called outside a browser. Disable/delete the Worker when not testing or apply rate limits if exposing it for extended periods. No database/webhook reconciliation is included; test status is displayed for the current checkout only. The code rejects non-test Key IDs by design. Before any production launch, implement durable orders, customer and delivery details, shipping and stock checks, access controls/rate limiting, webhook reconciliation, idempotent fulfilment, and new live credentials and review security. COD remains a preview, not a real order submission.
 
 Official docs: https://razorpay.com/docs/payments/payment-gateway/web-integration/standard/integration-steps and https://developers.cloudflare.com/workers/configuration/environment-variables/
+
+
+## Standalone sandbox during the storefront pause
+After deploying this version to the existing **what-to-gift-payments-testcopy** Worker, open https://what-to-gift-payments-testcopy.prajumane114.workers.dev/sandbox . This self-contained test page uses the same-origin test backend, never creates a live payment, never collects customer data in the store backend, and does not create fulfilment orders. Use official test payment details only. The test checkout checks amounts and capture and allows verification retries; cart quantity caps are 20 physical copies and 1 digital copy. Keep the commercial storefront closed until live readiness is confirmed. A public test-only endpoint is not a private or authenticated environment; deactivate the Worker when not testing or arrange access controls. The configuration endpoint shows presence of credentials, not whether they authenticate with Razorpay.
