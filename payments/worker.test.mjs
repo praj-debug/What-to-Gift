@@ -34,3 +34,11 @@ assert.equal((await request('/orders',{items:[]},{headers:{Origin:'https://wrong
 assert.equal((await request('/orders',{items:[]},{env:{}})).status,503);
 assert.equal(calls,old);
 console.log('PASS: authoritative prices, quantities, concept exclusion, origin, missing secret, signed context, signature, captured vs authorized, payment amount and order mismatch.');
+
+const sandboxOrigin='https://what-to-gift-payments-testcopy.prajumane114.workers.dev';
+const page=await worker.fetch(new Request(sandboxOrigin+'/sandbox'),env);assert.equal(page.status,200);assert.match(await page.text(),/TEST MODE — NO REAL MONEY/);assert.equal(page.headers.get('X-Robots-Tag'),'noindex, nofollow');
+const settings=await worker.fetch(new Request(sandboxOrigin+'/sandbox/config'),env);assert.deepEqual(await settings.json(),{testMode:true,ready:true});
+const missing=await worker.fetch(new Request(sandboxOrigin+'/sandbox/config'),{});assert.equal((await missing.json()).ready,false);
+const sameOrigin=await worker.fetch(new Request(sandboxOrigin+'/orders',{method:'POST',headers:{Origin:sandboxOrigin,'Content-Type':'application/json'},body:JSON.stringify({items:[{id:'calendar',quantity:1}]})}),env);assert.equal(sameOrigin.status,200);assert.equal((await sameOrigin.json()).amount,14900);
+assert.equal((await request('/orders',{items:[{id:'calendar',quantity:21}]})).status,400);assert.equal((await request('/orders',{items:[{id:'little-reset',quantity:2}]})).status,400);
+console.log('PASS: isolated test-only sandbox, configuration gate, same-origin order, cart caps.');
