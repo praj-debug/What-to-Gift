@@ -53,7 +53,7 @@
     document.head.appendChild(style);
     const panel = document.createElement('section');
     panel.id = 'wtg-consent'; panel.setAttribute('aria-label','Analytics preferences');
-    panel.innerHTML = '<p>Optional analytics cookies help us improve your shopping experience. <a href="/privacy-policy.html">Privacy policy</a></p><div class="wtg-choices"><button type="button" data-choice="allow">Allow</button><button type="button" data-choice="decline">Decline</button></div>';
+    panel.innerHTML = '<p>We use cookies to understand how visitors use our website and improve your browsing and shopping experience. You can choose to allow or decline analytics cookies. To learn more about our use of cookies and how to manage your preferences, click <a href="/privacy-policy.html">here</a>.</p><div class="wtg-choices"><button type="button" data-choice="allow">Allow</button><button type="button" data-choice="decline">Decline</button></div>';
     panel.hidden = choice === 'allow' || choice === 'decline';
     document.body.appendChild(panel);
     const settings = document.createElement('button');
