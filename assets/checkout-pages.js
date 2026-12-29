@@ -3,7 +3,7 @@
  const gifts=window.WTG_GIFTS||[],byId=new Map(gifts.map(g=>[g.id,g])),page=document.body.dataset.page,$=id=>document.getElementById(id),money=n=>'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
  const KEYS={short:'wtg-cart',cart:'wtg-final-cart',ref:'wtg-live-reference',ctx:'wtg-live-context',download:'wtg-paid-download'};
  const read=(key,store=localStorage)=>{try{return JSON.parse(store.getItem(key)||'{}')||{}}catch{return {}}};
- const qtyLimit=g=>g.digital?1:g.actual?20:999;
+ const qtyLimit=g=>g.digital?1:g.actual?10:999;
  const readBasket=key=>{const raw=read(key),out={};for(const g of gifts){const n=Number(raw[g.id]);if(Number.isInteger(n)&&n>0)out[g.id]=Math.min(n,qtyLimit(g))}return out};
  let shortlist=readBasket(KEYS.short),cart=readBasket(KEYS.cart);
  function save(key,value){try{localStorage.setItem(key,JSON.stringify(value))}catch{}}
@@ -45,7 +45,7 @@
  try{$('personalisation').value=localStorage.getItem('wtg-note')||''}catch{}
  function pendingSave(ref,context){pending=ref;ctx=context||null;try{if(ref)sessionStorage.setItem(KEYS.ref,ref);else sessionStorage.removeItem(KEYS.ref);if(ctx)sessionStorage.setItem(KEYS.ctx,JSON.stringify(ctx));else sessionStorage.removeItem(KEYS.ctx)}catch{}}
  function availability(items){
-  const physical=items.some(i=>!i.digital),actual=items.length>0&&items.every(i=>i.actual),valid=actual&&!!cfg?.enabled&&items.every(i=>cfg.products?.includes(i.id)),shipping=physical?5000:0;
+  const physical=items.some(i=>!i.digital),actual=items.length>0&&items.every(i=>i.actual),valid=actual&&!!cfg?.enabled&&items.every(i=>cfg.products?.includes(i.id)&&(!Number.isSafeInteger(cfg.remaining?.[i.id])||i.quantity<=cfg.remaining[i.id])),shipping=physical?5000:0;
   const feeMatches=!physical||cfg?.shippingFee===shipping,subtotal=sum(items)*100,amount=subtotal+shipping;
   return {physical,actual,valid:valid&&feeMatches,feeMatches,shipping,subtotal,amount,online:valid&&feeMatches&&cfg.online===true,cod:valid&&feeMatches&&cfg.cod===true&&cfg.codBasis==='total'&&cfg.codLimit===30000&&physical&&items.every(i=>!i.digital)&&amount<30000};
  }
@@ -67,7 +67,7 @@
    else if(showcaseHost)showNotice('Checkout preview. Live payment will be available on the commercial storefront after activation.');
    else if(!cfg?.enabled)showNotice('Online payments and order placement are not yet active. Sign up for availability updates below.');
    else if(!a.feeMatches)showNotice('The payment server must confirm the ₹50 shipping fee. Checkout is temporarily unavailable.');
-   else if(!a.valid)showNotice('Some products are unavailable for purchase.');
+   else if(!a.valid)showNotice('Some products or quantities are unavailable. Reduce the quantity or sign up for availability updates.');
    else if(!a.online&&!a.cod)showNotice('No payment method is available for this cart.');
    else showNotice('Review your details, delivery estimate and payment method.','success');
   }else showNotice(noticeOverride,noticeKind);

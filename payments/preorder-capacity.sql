@@ -25,7 +25,7 @@ WHEN COALESCE(json_extract(NEW.details,'$.ownerOrder'),0)<>1
 BEGIN
  SELECT CASE WHEN EXISTS (
   SELECT 1 FROM json_each(NEW.details,'$.items') i
-  WHERE CAST(json_extract(i.value,'$.quantity') AS INTEGER)>
+  WHERE json_extract(i.value,'$.id')<>'little-reset' AND CAST(json_extract(i.value,'$.quantity') AS INTEGER)>
    COALESCE((SELECT remaining FROM preorder_remaining WHERE product_id=json_extract(i.value,'$.id')),0)
  ) THEN RAISE(ABORT,'WTG_CAPACITY_EXCEEDED') END;
 END;
@@ -33,7 +33,7 @@ CREATE TRIGGER IF NOT EXISTS preorder_cod_guard BEFORE INSERT ON cod_orders
 BEGIN
  SELECT CASE WHEN EXISTS (
   SELECT 1 FROM json_each(NEW.details,'$.items') i
-  WHERE CAST(json_extract(i.value,'$.quantity') AS INTEGER)>
+  WHERE json_extract(i.value,'$.id')<>'little-reset' AND CAST(json_extract(i.value,'$.quantity') AS INTEGER)>
    COALESCE((SELECT remaining FROM preorder_remaining WHERE product_id=json_extract(i.value,'$.id')),0)
  ) THEN RAISE(ABORT,'WTG_CAPACITY_EXCEEDED') END;
 END;

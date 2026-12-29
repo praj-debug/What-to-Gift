@@ -29,8 +29,10 @@ async function publicConfig(env){
  if(!cfg.enabled)return cfg;
  try{
   const rows=await env.DB.prepare('SELECT product_id,remaining FROM preorder_remaining').bind().all();
-  const available=new Set((rows.results||[]).filter(r=>Number.isSafeInteger(r.remaining)&&r.remaining>0).map(r=>r.product_id));
-  const products=cfg.products.filter(id=>available.has(id));return {...cfg,enabled:products.length>0,products};
+  const remaining=Object.fromEntries((rows.results||[]).filter(r=>Number.isSafeInteger(r.remaining)&&r.remaining>0).map(r=>[r.product_id,r.remaining]));
+  // Digital stock is unlimited, but a genuine, privately stored download is required.
+  if(cfg.products.includes('little-reset')&&cfg.digitalMode==='download'&&await digitalExists(env))remaining['little-reset']=1;else delete remaining['little-reset'];
+  const products=cfg.products.filter(id=>remaining[id]>0);return {...cfg,enabled:products.length>0,products,remaining};
  }catch{return {...cfg,enabled:false,online:false,cod:false,products:[]}}
 }
 function quote(env,items){

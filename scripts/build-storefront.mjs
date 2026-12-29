@@ -1,0 +1,47 @@
+import { mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+// Strict public-asset allowlist: no source code, SQL, private fulfilment files or tokens.
+const files=[
+  "404.html",
+  "assets/analytics.js",
+  "assets/brand-logo.webp",
+  "assets/calendar-cover.webp",
+  "assets/calendar-january.webp",
+  "assets/calendar-vision.webp",
+  "assets/checkout-brand.css",
+  "assets/checkout-catalog.js",
+  "assets/checkout-pages.js",
+  "assets/checkout.css",
+  "assets/futures-card-back.webp",
+  "assets/futures-card-front.webp",
+  "assets/futures-envelope.webp",
+  "assets/futures-original-card-back.webp",
+  "assets/futures-original-card-front.webp",
+  "assets/futures-original-cover.webp",
+  "assets/futures-original-envelope.webp",
+  "assets/futures-original-sleeve.webp",
+  "assets/futures-sleeve.webp",
+  "assets/gift-ideas.webp",
+  "assets/hero.webp",
+  "assets/little-reset-cover.webp",
+  "assets/order-status.js",
+  "assets/razorpay-config.js",
+  "assets/store.css",
+  "assets/store.js",
+  "calendar.html",
+  "cart.html",
+  "cookie-policy.html",
+  "digital-journal.html",
+  "index.html",
+  "privacy-policy.html",
+  "refund-policy.html",
+  "robots.txt",
+  "shipping-policy.html",
+  "shortlist.html",
+  "sitemap.xml",
+  "terms-and-conditions.html",
+  "track-order.html",
+  "twelve-little-futures.html"
+];
+rmSync('dist',{recursive:true,force:true});
+for(const src of files){const dest=join('dist',src);mkdirSync(dirname(dest),{recursive:true});copyFileSync(src,dest);}
