@@ -47,13 +47,14 @@
   }
   if (choice === 'allow') enable(); else disable();
   function event(name,params) { if(choice === 'allow' && loaded) gtag('event',name,params || {}); }
+  window.WTG_ANALYTICS = event;
   function init() {
     const style = document.createElement('style');
     style.textContent = '#wtg-consent{position:fixed;z-index:10000;bottom:12px;right:12px;width:min(350px,calc(100% - 24px));box-sizing:border-box;background:#fffaf1;color:#382323;border:1px solid #e7d4c4;border-radius:9px;padding:12px 14px;box-shadow:0 4px 18px #38232324;font:12px/1.45 Inter,Arial,sans-serif}#wtg-consent[hidden]{display:none}#wtg-consent p{margin:0 0 8px;font:inherit;color:inherit}#wtg-consent a{text-decoration:underline;color:#910b16}#wtg-consent .wtg-choices{display:flex;gap:8px}#wtg-consent button,#wtg-consent-settings{font:inherit;cursor:pointer}#wtg-consent button{flex:1;min-height:36px;background:#fffaf1;color:#910b16;border:1px solid #910b16;border-radius:5px;padding:6px 10px;font-weight:600}#wtg-consent button:hover{background:#f4dfd7}#wtg-consent button:focus-visible,#wtg-consent-settings:focus-visible{outline:2px solid #910b16;outline-offset:3px}#wtg-consent-settings{border:0;background:none;color:inherit;text-decoration:underline;padding:4px 0}';
     document.head.appendChild(style);
     const panel = document.createElement('section');
     panel.id = 'wtg-consent'; panel.setAttribute('aria-label','Analytics preferences');
-    panel.innerHTML = '<p>We use cookies to understand how visitors use our website and improve your browsing and shopping experience. You can choose to allow or decline analytics cookies. To learn more about our use of cookies and how to manage your preferences, click <a href="/privacy-policy.html">here</a>.</p><div class="wtg-choices"><button type="button" data-choice="allow">Allow</button><button type="button" data-choice="decline">Decline</button></div>';
+    panel.innerHTML = '<p>We use cookies to understand how visitors use our website and improve your browsing and shopping experience. You can choose to allow or decline analytics cookies. To learn more about our use of cookies and how to manage your preferences, click <a href="cookie-policy.html">here</a>.</p><div class="wtg-choices"><button type="button" data-choice="allow">Allow</button><button type="button" data-choice="decline">Decline</button></div>';
     panel.hidden = choice === 'allow' || choice === 'decline';
     document.body.appendChild(panel);
     const settings = document.createElement('button');
