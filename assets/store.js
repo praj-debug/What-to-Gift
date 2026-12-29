@@ -16,13 +16,9 @@ document.addEventListener('click',e=>{
  const s=e.target.closest('[data-save]');if(s){const p=byId.get(s.dataset.save);if(!p)return;if(saved[p.id]){delete saved[p.id];note('Removed from your wishlist.')}else{saved[p.id]=1;note('Saved to your wishlist.');track('add_to_wishlist',p)}if(!write(shortKey,saved))note('Your browser could not save the wishlist.');sync();return}
 });
 const menu=$('menuToggle');menu?.addEventListener('click',()=>{let open=$('navLinks').classList.toggle('open');menu.setAttribute('aria-expanded',String(open))});$('navLinks')?.addEventListener('click',()=>{$('navLinks').classList.remove('open');menu?.setAttribute('aria-expanded','false')});
-const fields=['search','recipient','occasion','budget','category'];function filter(){const vals=Object.fromEntries(fields.map(k=>[k,$(k)?.value||'']));let shown=0;for(const card of document.querySelectorAll('.product[data-product]')){const p=byId.get(card.dataset.product);let ok=!!p;if(p){if(vals.search)ok&&=(p.name+' '+p.desc+' '+p.category).toLowerCase().includes(vals.search.toLowerCase().trim());if(vals.recipient)ok&&=p.rec.includes(vals.recipient);if(vals.occasion)ok&&=p.occ.includes(vals.occasion);if(vals.category)ok&&=p.category===vals.category;const n=p.price;if(vals.budget)ok&&=vals.budget==='low'?n<200:vals.budget==='mid'?n>=200&&n<=499:vals.budget==='high'?n>=500&&n<=999:n>=1000}card.hidden=!ok;if(ok)shown++}
- if($('resultCount'))$('resultCount').textContent=shown+' gift'+(shown===1?'':'s');if($('noResults'))$('noResults').hidden=shown!==0;document.querySelectorAll('[data-category]').forEach(b=>b.classList.toggle('active',!!vals.category&&vals.category===b.dataset.category))}
- for(const k of fields)$(k)?.addEventListener(k==='search'?'input':'change',filter);$('clearFilters')?.addEventListener('click',()=>{for(const k of fields)if($(k))$(k).value='';filter()});
- document.querySelectorAll('[data-category]').forEach(b=>b.addEventListener('click',()=>{if($('category')){$('category').value=b.dataset.category;filter();$('gift-finder').scrollIntoView({behavior:'smooth'})}}));
  for(const f of document.querySelectorAll('[data-email-form]'))f.addEventListener('submit',e=>{e.preventDefault();if(!f.reportValidity())return;const data=new FormData(f);const msg=[];for(const [k,v] of data){if(k!=='Consent')msg.push(k+': '+v)}const url='mailto:'+f.dataset.emailForm+'?subject='+encodeURIComponent(f.dataset.subject)+'&body='+encodeURIComponent(msg.join('\n'));location.href=url;const status=f.querySelector('[role=status]');if(status)status.textContent='Your email draft is ready in your email app. Please send it there.'});
  const id=document.body.dataset.detail;if(id&&byId.has(id))track('view_item',byId.get(id));
- sync();filter();
+ sync();
  window.addEventListener('pageshow',()=>{saved=read(shortKey);sync()});
  window.addEventListener('wtg-wishlist-changed',()=>{saved=read(shortKey);sync()});
 })();

@@ -2,7 +2,7 @@
 
 *For every person. For every occasion.*
 
-Nontransactional gifting catalogue by Prajakta Mane. The three listed products have approved prices and are marked Pre-order. Enquiries are non-binding, open a visitor's email app, and do not accept orders, payments or reserve stock. Wishlists remain on the visitor's device.
+Nontransactional gifting catalogue by Prajakta Mane. The three listed products have approved prices and are marked Pre-order. Enquiries are non-binding, open a visitor's email app, and do not accept orders, payments or reserve stock. Wishlists remain on the visitor's device. The opt-in gift updates and restock form is hosted by Google Forms and linked to a private response spreadsheet. The form collects email addresses and explicit notification preferences, independently of checkout.
 
 ## Local preview
 
