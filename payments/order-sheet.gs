@@ -11,6 +11,7 @@ function initOrderTab(id){
  const book=SpreadsheetApp.openById(id);
  const sh=book.getSheetByName(ORDERS_TAB)||book.insertSheet(ORDERS_TAB);
  if(sh.getLastRow()===0){
+  if(sh.getMaxColumns()<HEADERS.length)sh.insertColumnsAfter(sh.getMaxColumns(),HEADERS.length-sh.getMaxColumns());
   sh.getRange(1,1,1,HEADERS.length).setValues([HEADERS]).setBackground('#722F37').setFontColor('#FFFFFF').setFontWeight('bold').setWrap(true);
   sh.setFrozenRows(1);sh.setRowHeight(1,42);sh.getRange('G:J').setNumberFormat('₹#,##0.00');
   sh.getRange('K:W').setNumberFormat('@');sh.getRange('A:A').setNumberFormat('@');sh.getRange('E:E').setNumberFormat('@');
