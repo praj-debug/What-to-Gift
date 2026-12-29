@@ -11,9 +11,20 @@ function sync(){
  document.querySelectorAll('[data-short-count]').forEach(n=>n.textContent=count(saved));document.querySelectorAll('[data-cart-count]').forEach(n=>n.textContent=count(cart));
  for(const b of document.querySelectorAll('[data-save]')){const p=byId.get(b.dataset.save);if(!p)continue;const yes=!!saved[p.id];b.setAttribute('aria-pressed',String(yes));b.setAttribute('aria-label',(yes?'Remove ':'Save ')+p.name);b.textContent=yes?'♥':'♡'}
  const enabled=!!cfg?.enabled;
+ const offer=cfg?.calendarOffer;
+ for(const n of document.querySelectorAll('[data-calendar-price]')){
+  if(offer&&offer.paid>=offer.limit){n.textContent='₹299';}
+  else if(offer&&offer.available===0){n.textContent='₹299';}
+  else if(offer&&offer.available>0){const d=document.createElement('del'),b=document.createElement('strong');d.textContent=money(offer.regularPrice/100);b.textContent=money(offer.offerPrice/100);n.replaceChildren(d,document.createTextNode(' '),b);}
+  else if(cfg?.prices?.calendar){n.textContent=money(cfg.prices.calendar/100);}
+ }
+ for(const n of document.querySelectorAll('[data-calendar-offer]')){
+  n.textContent=offer?offer.paid>=offer.limit?'New Year offer has ended.':offer.available===0?'Offer slots temporarily held; check back soon.':'New Year offer: ₹149 for one calendar per order for the first 5 paid orders. Additional calendars ₹299.':cfg?.prices?.calendar?'':'New Year offer planned: one calendar per order for the first 5 paid orders.';n.hidden=!n.textContent;
+ }
+
  for(const box of document.querySelectorAll('[data-qty-picker]')){const id=box.dataset.qtyPicker,p=byId.get(id);if(!p)continue;const ready=enabled&&cfg.products.includes(id),max=Math.max(0,maxFor(p)-(cart[id]||0)),n=qty[id]=Math.min(Math.max(1,qty[id]||1),Math.max(1,max));box.querySelector('output').textContent=n;box.querySelector('[data-qty-step="-1"]').disabled=!ready||n<=1;box.querySelector('[data-qty-step="1"]').disabled=!ready||n>=max;box.setAttribute('aria-disabled',String(!ready))}
- for(const el of document.querySelectorAll('[data-buy]')){const id=el.dataset.buy,ready=enabled&&cfg.products.includes(id);const p=byId.get(id),room=p?maxFor(p)-(cart[id]||0):0;el.disabled=!ready||room<=0;el.textContent=ready&&room<=0?'In your cart':'Add to Cart';const n=document.querySelector('[data-buy-note="'+id+'"]');if(n){n.hidden=ready;n.textContent=enabled?'Currently unavailable':'Checkout not yet open'}}
- for(const el of document.querySelectorAll('[data-stock]')){const ready=enabled&&cfg.products.includes(el.dataset.stock);el.textContent=ready?'Pre-order':enabled?'Out of stock':'Pre-order';el.classList.toggle('available',ready)}
+ for(const el of document.querySelectorAll('[data-buy]')){const id=el.dataset.buy,ready=enabled&&cfg.products.includes(id);const p=byId.get(id),room=p?maxFor(p)-(cart[id]||0):0;el.disabled=!ready||room<=0;el.textContent=ready&&room<=0?'In your cart':'Add to Cart';const n=document.querySelector('[data-buy-note="'+id+'"]');if(n){n.hidden=ready;n.textContent=id==='calendar'&&offer&&offer.paid<offer.limit&&offer.available===0?'New Year offer temporarily held':enabled?'Currently unavailable':'Checkout not yet open'}}
+ for(const el of document.querySelectorAll('[data-stock]')){const ready=enabled&&cfg.products.includes(el.dataset.stock);el.textContent=ready?'Pre-order':el.dataset.stock==='calendar'&&offer&&offer.paid<offer.limit&&offer.available===0?'Offer on hold':enabled?'Currently unavailable':'Pre-order';el.classList.toggle('available',ready)}
  if($('storeStatus'))$('storeStatus').textContent=enabled?'Pre-orders open · physical dispatch starts 1 January 2027':'Pre-order updates · Checkout not yet open';
 }
 document.addEventListener('click',e=>{
@@ -26,6 +37,6 @@ const menu=$('menuToggle');menu?.addEventListener('click',()=>{let open=$('navLi
  const id=document.body.dataset.detail;if(id&&byId.has(id))track('view_item',byId.get(id));
  sync();
  // Unavailable or unverified backends fail closed. GitHub Pages is preview-only.
- if(!location.hostname.endsWith('.github.io')&&window.WTG_LIVE_PAYMENT_API){const timer=AbortSignal.timeout?.(5000);fetch(window.WTG_LIVE_PAYMENT_API+'/config',{cache:'no-store',...(timer?{signal:timer}:{})}).then(r=>r.ok?r.json():null).then(d=>{if(d?.enabled===true&&Array.isArray(d.products)&&d.products.every(id=>byId.has(id)))cfg=d;sync()}).catch(()=>{})}
+ if(!location.hostname.endsWith('.github.io')&&window.WTG_LIVE_PAYMENT_API){const timer=AbortSignal.timeout?.(5000);fetch(window.WTG_LIVE_PAYMENT_API+'/config',{cache:'no-store',...(timer?{signal:timer}:{})}).then(r=>r.ok?r.json():null).then(d=>{if(d&&Array.isArray(d.products)&&d.products.every(id=>byId.has(id)))cfg=d;sync()}).catch(()=>{})}
  window.addEventListener('pageshow',()=>{saved=read(shortKey);cart=read(cartKey);sync()});
 })();
