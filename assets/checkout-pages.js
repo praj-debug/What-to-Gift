@@ -17,12 +17,12 @@
   $('shortCount').textContent=count(shortlist);$('cartCount').textContent=count(cart);
   const isShort=page==='shortlist',basket=isShort?shortlist:cart,items=selected(basket),list=$('list');
   $('itemCount').textContent=count(basket)+' '+(count(basket)===1?'item':'items');list.replaceChildren();
-  if(!items.length){const empty=text('div','','empty');empty.append(text('h2',isShort?'Your shortlist is empty':'Your cart is empty'),text('p',isShort?'Explore the store and shortlist your favourite gifts.':'Review your shortlist and add the gifts you want to buy.'));const a=text('a',isShort?'Explore gifts':'Open shortlist','primary');a.href=isShort?'index.html#collections':'shortlist.html';empty.append(a);list.append(empty)}
+  if(!items.length){const empty=text('div','','empty');empty.append(text('h2',isShort?'Your shortlist is empty':'Your cart is empty'),text('p',isShort?'Explore the store and shortlist your favourite gifts.':'Review your shortlist and add the gifts you want to buy.'));const a=text('a',isShort?'Explore gifts':'Open shortlist','primary');a.href=isShort?'index.html#gift-finder':'shortlist.html';empty.append(a);list.append(empty)}
   for(const g of items){
    const item=text('article','','item'),thumb=text('div','','thumb'),img=imgFor(g);if(img){const image=document.createElement('img');image.alt=g.name;image.src=img;image.loading='lazy';image.onerror=()=>{image.remove();thumb.textContent=g.icon||'🎁'};thumb.append(image)}else thumb.textContent=g.icon||'🎁';
    const body=text('div','',''),title=text('div',g.name,'itemName'),meta=text('div',(g.actual?money(g.price):'Est. '+money(g.price))+' / gift · '+(g.digital?'Digital journal':g.actual?'Physical product':'Custom concept'),'itemMeta'),actions=text('div','','itemActions');
    const qt=text('div','','qt'),minus=btn('−','',()=>change(g.id,-1)),plus=btn('+','',()=>change(g.id,1));minus.setAttribute('aria-label','Decrease '+g.name+' quantity');plus.setAttribute('aria-label','Increase '+g.name+' quantity');minus.disabled=g.quantity===1;plus.disabled=g.quantity>=qtyLimit(g);qt.append(minus,text('output',String(g.quantity)),plus);actions.append(qt);
-   if(isShort){if(g.actual){const transfer=btn(cart[g.id]===g.quantity?'In cart':cart[g.id]?'Update cart':'Add to cart','outline small',()=>{cart[g.id]=g.quantity;save(KEYS.cart,cart);render();feedback(g.name+' added to cart. Your shortlist stays saved.')});transfer.disabled=cart[g.id]===g.quantity;actions.append(transfer)}else{const contact=text('a','Enquire','outline small');contact.href='mailto:connect.thegiftingstore@gmail.com?subject='+encodeURIComponent('Gift enquiry: '+g.name);actions.append(contact)}}
+   if(isShort){if(g.actual){const transfer=btn(cart[g.id]===g.quantity?'In cart':cart[g.id]?'Update cart':'Review in cart','outline small',()=>{cart[g.id]=g.quantity;save(KEYS.cart,cart);render();feedback(g.name+' added to cart. Your shortlist stays saved.')});transfer.disabled=cart[g.id]===g.quantity;actions.append(transfer)}else{const contact=text('a','Enquire','outline small');contact.href='mailto:connect.thegiftingstore@gmail.com?subject='+encodeURIComponent('Gift enquiry: '+g.name);actions.append(contact)}}
    body.append(title,meta,actions);const right=text('div','','itemEnd');right.append(text('strong',(g.actual?'':'Est. ')+money(g.price*g.quantity),'itemPrice'),btn('Remove','remove',()=>{delete basket[g.id];save(isShort?KEYS.short:KEYS.cart,basket);render()}));item.append(thumb,body,right);list.append(item)
   }
   if(isShort){$('shortItemsTotal').textContent=money(sum(items));$('addAll').disabled=!items.some(g=>g.actual&&cart[g.id]!==g.quantity)}
@@ -45,18 +45,17 @@
  try{$('personalisation').value=localStorage.getItem('wtg-note')||''}catch{}
  function pendingSave(ref,context){pending=ref;ctx=context||null;try{if(ref)sessionStorage.setItem(KEYS.ref,ref);else sessionStorage.removeItem(KEYS.ref);if(ctx)sessionStorage.setItem(KEYS.ctx,JSON.stringify(ctx));else sessionStorage.removeItem(KEYS.ctx)}catch{}}
  function availability(items){
-  const physical=items.some(i=>!i.digital),actual=items.length>0&&items.every(i=>i.actual),valid=actual&&!!cfg?.enabled&&items.every(i=>cfg.products?.includes(i.id)),shipping=physical?cfg?.shippingFee:0;
-  // User approved free shipping; fail closed if the server presents a different charge.
-  const free=(!physical||shipping===0),amount=sum(items)*100;
-  return {physical,actual,valid:valid&&free,free,amount,online:valid&&free&&cfg.online===true,cod:valid&&free&&cfg.cod===true&&physical&&items.every(i=>!i.digital)&&amount<30000};
+  const physical=items.some(i=>!i.digital),actual=items.length>0&&items.every(i=>i.actual),valid=actual&&!!cfg?.enabled&&items.every(i=>cfg.products?.includes(i.id)),shipping=physical?5000:0;
+  const feeMatches=!physical||cfg?.shippingFee===shipping,subtotal=sum(items)*100,amount=subtotal+shipping;
+  return {physical,actual,valid:valid&&feeMatches,feeMatches,shipping,subtotal,amount,online:valid&&feeMatches&&cfg.online===true,cod:valid&&feeMatches&&cfg.cod===true&&cfg.codBasis==='total'&&cfg.codLimit===30000&&physical&&items.every(i=>!i.digital)&&amount<30000};
  }
  function showNotice(msg,kind=''){const n=$('checkoutNotice');n.textContent=msg;n.className='notice'+(kind?' '+kind:'')}
  function message(msg,kind=''){noticeOverride=msg;noticeKind=kind;showNotice(msg,kind)}
  function renderCheckout(items){
   const a=availability(items),breakdown=$('breakdown');breakdown.replaceChildren();
   for(const i of items){const row=text('div','','summaryLine');row.append(text('span',i.name+' × '+i.quantity),text('b',(i.actual?'':'Est. ')+money(i.price*i.quantity)));breakdown.append(row)}
-  $('subtotal').textContent=money(a.amount/100);$('shipping').textContent='Free';$('total').textContent=money(a.amount/100);
-  $('shippingFields').hidden=!a.physical;$('shippingFields').disabled=!a.physical;form.hidden=!items.length||!!pending;
+  $('subtotal').textContent=money(a.subtotal/100);$('shipping').textContent=a.shipping?money(a.shipping/100):'Free';$('total').textContent=money(a.amount/100);$('deliveryEstimate').textContent=cfg?.enabled?[a.physical?cfg.physicalDelivery:null,items.some(i=>i.digital)?cfg.digitalDelivery:null].filter(Boolean).join(' · '):'Estimated total · checkout is not open.';
+  $('shippingFields').hidden=!a.physical;$('shippingFields').disabled=!a.physical;form.hidden=!items.length||!!pending||(!a.online&&!a.cod);
   online.disabled=!a.online;cod.disabled=!a.cod;
   if(online.checked&&!a.online&&a.cod)cod.checked=true;
   if(cod.checked&&!a.cod&&a.online)online.checked=true;
@@ -67,10 +66,10 @@
    else if(!a.actual)showNotice('Remove estimated concept gifts before checkout. Contact us for a custom quote.');
    else if(showcaseHost)showNotice('Checkout preview. Live payment will be available on the commercial storefront after activation.');
    else if(!cfg?.enabled)showNotice('Online payments and order placement are not yet active. Contact the store for assistance.');
-   else if(!a.free)showNotice('The payment server must confirm free shipping. Checkout is temporarily unavailable.');
+   else if(!a.feeMatches)showNotice('The payment server must confirm the ₹50 shipping fee. Checkout is temporarily unavailable.');
    else if(!a.valid)showNotice('Some products are unavailable for purchase.');
    else if(!a.online&&!a.cod)showNotice('No payment method is available for this cart.');
-   else showNotice('Review your details and choose a payment method. Shipping is free.','success');
+   else showNotice('Review your details, delivery estimate and payment method.','success');
   }else showNotice(noticeOverride,noticeKind);
   const useCod=cod.checked&&a.cod;
   checkoutButton.disabled=busy||!!pending||(!useCod&&!a.online)||!items.length;
@@ -81,11 +80,12 @@
  async function post(path,body){if(!api)throw Error('Payment backend unavailable.');const r=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});let data;try{data=await r.json()}catch{throw Error('Payment backend unavailable.')}if(!r.ok)throw Object.assign(Error(data.error||'Checkout temporarily unavailable.'),{httpStatus:r.status});return data}
  async function loadSdk(){if(window.Razorpay)return;if(!sdkPromise)sdkPromise=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';s.onload=()=>window.Razorpay?resolve():reject(Error('Could not load Razorpay.'));s.onerror=()=>{s.remove();reject(Error('Could not load Razorpay.'))};document.head.append(s)}).catch(e=>{sdkPromise=null;throw e});return sdkPromise}
  function success(data,isCod){
+  if(!isCod)window.WTG_ANALYTICS?.('purchase',{currency:'INR',transaction_id:crypto.randomUUID(),value:data.amount/100,items:(data.items||[]).map(i=>({item_id:i.id,item_name:byId.get(i.id)?.name,price:byId.get(i.id)?.price,quantity:i.quantity}))});
   if(data.digitalDownload){downloadRef=data.reference;try{sessionStorage.setItem(KEYS.download,data.reference)}catch{}}
   pendingSave(null);
   for(const i of data.items||[])if(cart[i.id]>0){const q=Math.max(0,cart[i.id]-i.quantity);if(q)cart[i.id]=q;else delete cart[i.id]}
   save(KEYS.cart,cart);
-  const n=$('orderResult');n.hidden=false;n.replaceChildren(text('h2',isCod?'Order received — Cash on Delivery':'Payment verified'),text('p','Order reference: '+data.reference),text('p',(isCod?'Pay on delivery: ':'Amount paid: ')+money(data.amount/100)),text('p',isCod?'We will contact you through your preferred channel to confirm delivery.':'Your order has been recorded. For digital products, the store will send the journal to your email after payment verification. Keep your order reference.'));if(data.digitalDownload)n.append(text('p','Your download is ready below.'));
+  const n=$('orderResult');n.hidden=false;n.replaceChildren(text('h2',isCod?'Order received — Cash on Delivery':'Payment verified'),text('p','Order reference: '+data.reference),text('p',(isCod?'Pay on delivery: ':'Amount paid: ')+money(data.amount/100)),text('p',isCod?'We will contact you through your preferred channel to confirm delivery.':'Your order has been recorded. Check the delivery information from checkout and keep your order reference for support.'));if(data.digitalDownload)n.append(text('p','Your download is ready below.'));
   noticeOverride='';noticeKind='';render();n.scrollIntoView({behavior:'smooth',block:'start'});
  }
  function openRazorpay(order,prefill={}){
@@ -109,7 +109,7 @@
  form.addEventListener('submit',async e=>{
   e.preventDefault();if(checkoutButton.disabled||!form.reportValidity())return;
   const items=selected(cart),a=availability(items),useCod=cod.checked&&a.cod;if(!useCod&&!a.online)return;
-  const reference=crypto.randomUUID().replaceAll('-',''),details=Object.fromEntries(new FormData(form));delete details.method;const payload={reference,items:items.map(({id,quantity})=>({id,quantity})),amount:a.amount,contact:details};
+  window.WTG_ANALYTICS?.('begin_checkout',{currency:'INR',value:a.amount/100,items:items.map(i=>({item_id:i.id,item_name:i.name,price:i.price,quantity:i.quantity}))});const reference=crypto.randomUUID().replaceAll('-',''),details=Object.fromEntries(new FormData(form));delete details.method;delete details.consent;const payload={reference,items:items.map(({id,quantity})=>({id,quantity})),amount:a.amount,contact:details};
   busy=true;render();message(useCod?'Recording your COD order…':'Preparing your secure payment…');
   try{
    if(!useCod)await loadSdk();pendingSave(reference,null);

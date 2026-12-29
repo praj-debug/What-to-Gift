@@ -1,0 +1,4 @@
+User-agent: *
+Disallow: /cart.html
+Disallow: /shortlist.html
+Sitemap: https://shopwhattogift.in/sitemap.xml
