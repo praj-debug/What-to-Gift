@@ -79,7 +79,14 @@
  }
  async function post(path,body){if(!api)throw Error('Payment backend unavailable.');const r=await fetch(api+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body),cache:'no-store'});let data;try{data=await r.json()}catch{throw Error('Payment backend unavailable.')}if(!r.ok)throw Object.assign(Error(data.error||'Checkout temporarily unavailable.'),{httpStatus:r.status});return data}
  async function loadSdk(){if(window.Razorpay)return;if(!sdkPromise)sdkPromise=new Promise((resolve,reject)=>{const s=document.createElement('script');s.src='https://checkout.razorpay.com/v1/checkout.js';s.onload=()=>window.Razorpay?resolve():reject(Error('Could not load Razorpay.'));s.onerror=()=>{s.remove();reject(Error('Could not load Razorpay.'))};document.head.append(s)}).catch(e=>{sdkPromise=null;throw e});return sdkPromise}
+ const exitDialog=$('checkoutExitDialog');
+ function closeExitPrompt(){if(exitDialog?.open&&typeof exitDialog.close==='function')exitDialog.close();else exitDialog?.removeAttribute('open')}
+ function showExitPrompt(){if(!exitDialog||!pending)return;if(!exitDialog.open&&typeof exitDialog.showModal==='function')exitDialog.showModal();else if(!exitDialog.open)exitDialog.setAttribute('open','')}
+ $('exitResume')?.addEventListener('click',()=>{closeExitPrompt();checkStatus()});
+ $('exitNotify')?.addEventListener('click',()=>closeExitPrompt());
+ $('exitDismiss')?.addEventListener('click',()=>closeExitPrompt());
  function success(data,isCod){
+  closeExitPrompt();
   if(!isCod)window.WTG_ANALYTICS?.('purchase',{currency:'INR',transaction_id:crypto.randomUUID(),value:data.amount/100,items:(data.items||[]).map(i=>({item_id:i.id,item_name:byId.get(i.id)?.name,price:byId.get(i.id)?.price,quantity:i.quantity}))});
   if(data.digitalDownload){downloadRef=data.reference;try{sessionStorage.setItem(KEYS.download,data.reference)}catch{}}
   pendingSave(null);
@@ -92,7 +99,7 @@
   let handled=false;modalOpen=true;busy=true;render();message('Opening secure Razorpay checkout…');
   const rz=new window.Razorpay({key:order.keyId,amount:order.amount,currency:'INR',order_id:order.orderId,name:'What to Gift | The Gifting Store',description:'Order '+order.reference,theme:{color:'#76293e'},prefill,
    handler:async value=>{handled=true;modalOpen=false;message('Verifying your payment…');try{const data=await post('/verify',{reference:order.reference,...value});if(data.verified&&data.status==='paid')success(data,false);else message('Payment not yet confirmed. Check order status; please do not pay twice.')}catch(e){message(e.message+' Check existing order status before paying again.','error')}finally{if(!modalOpen)busy=false;render()}},
-   modal:{ondismiss:()=>{if(!handled){modalOpen=false;busy=false;message('Checkout closed. Check your existing order status before retrying. Not ready to buy? You can sign up for updates below.');render()}}}});
+   modal:{confirm_close:true,ondismiss:()=>{if(!handled){modalOpen=false;busy=false;message('Checkout closed. Check your existing order status before retrying.');render();showExitPrompt()}}}});
   rz.on('payment.failed',()=>message('Payment failed or was interrupted. Retry inside Razorpay or close it and check status. You can also sign up for updates below.','error'));try{rz.open()}catch(e){modalOpen=false;throw e}
  }
  async function checkStatus(){

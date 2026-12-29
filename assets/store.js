@@ -11,7 +11,7 @@ function sync(){
  document.querySelectorAll('[data-short-count]').forEach(n=>n.textContent=count(saved));document.querySelectorAll('[data-cart-count]').forEach(n=>n.textContent=count(cart));
  for(const b of document.querySelectorAll('[data-save]')){const p=byId.get(b.dataset.save);if(!p)continue;const yes=!!saved[p.id];b.setAttribute('aria-pressed',String(yes));b.setAttribute('aria-label',(yes?'Remove ':'Save ')+p.name);b.textContent=yes?'♥':'♡'}
  const enabled=!!cfg?.enabled;
- for(const el of document.querySelectorAll('[data-buy]')){const id=el.dataset.buy,ready=enabled&&cfg.products.includes(id);el.disabled=!ready;el.textContent=ready?'Pre-order':(enabled?'Unavailable':'Checkout not open')}
+ for(const el of document.querySelectorAll('[data-buy]')){const id=el.dataset.buy,ready=enabled&&cfg.products.includes(id);el.disabled=!ready;el.textContent='Add to Cart';const n=document.querySelector('[data-buy-note="'+id+'"]');if(n){n.hidden=ready;n.textContent=enabled?'Currently unavailable':'Checkout not yet open'}}
  for(const el of document.querySelectorAll('[data-stock]')){const ready=enabled&&cfg.products.includes(el.dataset.stock);el.textContent=ready?'Pre-order':enabled?'Out of stock':'Pre-order';el.classList.toggle('available',ready)}
  if($('storeStatus'))$('storeStatus').textContent=enabled?'Pre-orders open · delivery and availability confirmed at checkout':'Pre-order updates · Checkout not yet open';
 }
