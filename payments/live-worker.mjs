@@ -3,6 +3,15 @@
 const ORIGIN = 'https://praj-debug.github.io'; // preview only
 function storeOrigin(env){try{const u=new URL(env.STORE_ORIGIN||'');if(u.protocol==='https:'&&u.pathname==='/'&&!u.search&&!u.hash&&!u.username&&!u.password&&!u.hostname.endsWith('.github.io'))return u.origin}catch{}return null;}
 const CATALOG = Object.freeze({calendar:14900,futures:29900,'little-reset':4900});
+const PROMO='new-year-2027', CALENDAR_REGULAR=29900, CALENDAR_DISCOUNT=15000, PROMO_LIMIT=5;
+const promoEnabled=env=>!env.OWNER_ORDER&&env.CALENDAR_NEW_YEAR_OFFER_ENABLED==='true';
+function sheetReady(env){try{const u=new URL(env.ORDER_SHEET_WEBHOOK_URL||'');return u.protocol==='https:'&&u.hostname==='script.google.com'&&/^\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(u.pathname)&&!u.username&&!u.password&&!u.search&&!u.hash&&typeof env.ORDER_SHEET_HMAC_SECRET==='string'&&env.ORDER_SHEET_HMAC_SECRET.length>=32}catch{return false}}
+async function offerState(env){
+ if(!promoEnabled(env))return null;
+ const s=await env.DB.prepare('SELECT paid,reserved FROM new_year_offer_status').bind().first();
+ if(!s||!Number.isSafeInteger(s.paid)||!Number.isSafeInteger(s.reserved)||s.paid<0||s.reserved<0||s.paid+s.reserved>PROMO_LIMIT)fail('Calendar offer is temporarily unavailable.',503);
+ return {regularPrice:CALENDAR_REGULAR,offerPrice:CALENDAR_REGULAR-CALENDAR_DISCOUNT,paid:s.paid,reserved:s.reserved,available:Math.max(0,PROMO_LIMIT-s.paid-s.reserved),limit:PROMO_LIMIT};
+}
 const encoder=new TextEncoder();
 const orderRe=/^order_[A-Za-z0-9]{1,64}$/;
 const payRe=/^pay_[A-Za-z0-9]{1,64}$/;
@@ -17,12 +26,12 @@ function config(env){
  const fee=/^\d+$/.test(shipping)?Number(shipping):null;
  const digital=env.DIGITAL_FULFILMENT_ENABLED==='true'&&!!env.DIGITAL_DELIVERY_LABEL?.trim()&&((env.DIGITAL_DELIVERY_MODE==='download'&&!!(env.DIGITAL_KV||env.DIGITAL_FILES))||env.DIGITAL_DELIVERY_MODE==='manual');
  const physical=env.PHYSICAL_FULFILMENT_ENABLED==='true'&&Number.isSafeInteger(fee)&&fee>=0&&fee<=1000000&&!!env.PHYSICAL_DELIVERY_LABEL?.trim();
- const ready=env.LIVE_CHECKOUT_ENABLED==='true'&&!!env.DB&&!!storeOrigin(env);
+ const ready=env.LIVE_CHECKOUT_ENABLED==='true'&&!!env.DB&&!!storeOrigin(env)&&(!promoEnabled(env)||env.PHYSICAL_DELIVERY_REGION==='Maharashtra')&&(!(!env.OWNER_ORDER&&env.ORDER_SHEET_SYNC_REQUIRED==='true')||sheetReady(env));
  const online=ready&&/^rzp_live_[A-Za-z0-9]+$/.test(env.RAZORPAY_KEY_ID||'')&&!!env.RAZORPAY_KEY_SECRET&&!!env.RAZORPAY_WEBHOOK_SECRET;
- const cod=ready&&physical&&env.COD_ENABLED==='true';
+ const cod=ready&&physical&&env.COD_ENABLED==='true'&&!promoEnabled(env); // discount is for verified online payments
  const codBasis=env.COD_LIMIT_BASIS==='subtotal'?'subtotal':'total';
  const products=Object.keys(CATALOG).filter(id=>id==='little-reset'?online&&digital:(online||cod)&&physical);
- return {enabled:products.length>0,online,cod,codLimit:30000,codBasis,products,shippingFee:physical?fee:null,digitalDelivery:digital?env.DIGITAL_DELIVERY_LABEL.trim():null,digitalMode:digital?env.DIGITAL_DELIVERY_MODE:null,physicalDelivery:physical?env.PHYSICAL_DELIVERY_LABEL.trim():null};
+ return {enabled:products.length>0,online,cod,codLimit:30000,codBasis,products,shippingFee:physical?fee:null,digitalDelivery:digital?env.DIGITAL_DELIVERY_LABEL.trim():null,digitalMode:digital?env.DIGITAL_DELIVERY_MODE:null,physicalDelivery:physical?env.PHYSICAL_DELIVERY_LABEL.trim():null,deliveryRegion:env.PHYSICAL_DELIVERY_REGION||'India'};
 }
 async function publicConfig(env){
  const cfg=config(env);
@@ -32,10 +41,12 @@ async function publicConfig(env){
   const remaining=Object.fromEntries((rows.results||[]).filter(r=>Number.isSafeInteger(r.remaining)&&r.remaining>0).map(r=>[r.product_id,r.remaining]));
   // Digital stock is unlimited, but a genuine, privately stored download is required.
   if(cfg.products.includes('little-reset')&&cfg.digitalMode==='download'&&await digitalExists(env))remaining['little-reset']=1;else delete remaining['little-reset'];
-  const products=cfg.products.filter(id=>remaining[id]>0);return {...cfg,enabled:products.length>0,products,remaining};
+  const offer=await offerState(env);
+  const products=cfg.products.filter(id=>remaining[id]>0&&!(id==='calendar'&&offer&&offer.paid<PROMO_LIMIT&&offer.available===0));
+  return {...cfg,enabled:products.length>0,products,remaining,prices:{...CATALOG,...(offer?{calendar:CALENDAR_REGULAR}:{})},calendarOffer:offer};
  }catch{return {...cfg,enabled:false,online:false,cod:false,products:[]}}
 }
-function quote(env,items){
+function quote(env,items,offer=null){
  const cfg=config(env);
  if(!cfg.enabled)fail('Live checkout is not open.',503);
  if(!Array.isArray(items)||!items.length||items.length>3)fail('Select available products.');
@@ -43,18 +54,23 @@ function quote(env,items){
  for(const i of items){
   if(!i||!cfg.products.includes(i.id)||seen.has(i.id)||!Number.isInteger(i.quantity)||i.quantity<1||i.quantity>20)fail('Product or quantity unavailable.');
   if(i.id==='little-reset'&&i.quantity!==1)fail('Digital download is limited to one per order.');
-  seen.add(i.id);subtotal+=CATALOG[i.id]*i.quantity;physical ||= i.id!=='little-reset';
+  seen.add(i.id);subtotal+=(i.id==='calendar'&&offer?CALENDAR_REGULAR:CATALOG[i.id])*i.quantity;physical ||= i.id!=='little-reset';
+ }
+ let promotion=null;
+ if(offer&&seen.has('calendar')&&offer.paid<PROMO_LIMIT){
+  if(!offer.available)fail('All remaining New Year offer slots are temporarily held in checkout. Please check again later.',409);
+  subtotal-=CALENDAR_DISCOUNT;promotion=PROMO;
  }
  const shipping=physical?cfg.shippingFee:0;
- return {subtotal,shipping,amount:subtotal+shipping,physical};
+ return {subtotal,shipping,amount:subtotal+shipping,physical,promotion};
 }
-function contact(body,physical){
+function contact(body,physical,env={}){
  if(!body||typeof body!=='object')fail('Contact details required.');
  const field=(id,n,required=true)=>{const v=typeof body[id]==='string'?body[id].trim():'';if((required&&!v)||v.length>n)fail('Invalid '+id+'.');return v};
  const c={buyerName:field('buyerName',100),buyerEmail:field('buyerEmail',150),buyerPhone:field('buyerPhone',10),personalisation:field('personalisation',500,false),updatePreference:field('updatePreference',10)};
  if(!['email','whatsapp','both'].includes(c.updatePreference))fail('Select your preferred order update channel.');
  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(c.buyerEmail)||!(/^[6-9]\d{9}$/).test(c.buyerPhone))fail('Enter valid email and Indian mobile.');
- if(physical){Object.assign(c,{recipientName:field('recipientName',100),addressLine1:field('addressLine1',180),addressLine2:field('addressLine2',180,false),deliveryCity:field('deliveryCity',80),deliveryState:field('deliveryState',80),deliveryPin:field('deliveryPin',6),deliveryNote:field('deliveryNote',250,false),deliveryCountry:'India'});if(!/^[1-9]\d{5}$/.test(c.deliveryPin))fail('Invalid delivery PIN.');}
+ if(physical){Object.assign(c,{recipientName:field('recipientName',100),addressLine1:field('addressLine1',180),addressLine2:field('addressLine2',180,false),deliveryCity:field('deliveryCity',80),deliveryState:field('deliveryState',80),deliveryPin:field('deliveryPin',6),deliveryNote:field('deliveryNote',250,false),deliveryCountry:'India'});if(!/^[1-9]\d{5}$/.test(c.deliveryPin))fail('Invalid delivery PIN.');if(env.PHYSICAL_DELIVERY_REGION==='Maharashtra'&&c.deliveryState.toLowerCase()!=='maharashtra')fail('Physical delivery is currently limited to Maharashtra.');}
  return c;
 }
 async function validMac(secret,message,signature){
@@ -74,16 +90,18 @@ const details=(env,r)=>({reference:r.reference,orderId:r.razorpay_order_id,amoun
 async function makeOrder(env,body){
  if(!refRe.test(body.reference||''))fail('Invalid order reference.');
  if(!config(env).online)fail('Online payments are not open.',503);
- const q=quote(env,body.items),c=contact(body.contact,q.physical);
- if(body.items.some(i=>i.id==='little-reset')&&env.DIGITAL_DELIVERY_MODE==='download'&&!(await digitalExists(env)))fail('Digital file temporarily unavailable.',503);
- if(body.amount!==q.amount)fail('Price changed; review your total before paying.',409);
- const packed=JSON.stringify({items:body.items.map(i=>({id:i.id,quantity:i.quantity})),contact:c,...(env.OWNER_ORDER?{ownerOrder:true}:{})});
  const previous=await getByRef(env,body.reference);
  if(previous){
-  if(previous.details!==packed||previous.amount!==q.amount)fail('Order details changed; create a new checkout reference.',409);
+  const old=JSON.parse(previous.details),physical=old.items.some(i=>i.id!=='little-reset');
+  const c=contact(body.contact,physical,env);
+  if(!!old.ownerOrder!==!!env.OWNER_ORDER||!Array.isArray(body.items)||JSON.stringify(old.items)!==JSON.stringify(body.items.map(i=>({id:i?.id,quantity:i?.quantity})))||JSON.stringify(old.contact)!==JSON.stringify(c)||previous.amount!==body.amount)fail('Order details changed; create a new checkout reference.',409);
   if(!previous.razorpay_order_id)fail('Order creation is pending. Contact the store before paying again.',409);
   return details(env,previous);
  }
+ const q=quote(env,body.items,await offerState(env)),c=contact(body.contact,q.physical,env);
+ if(body.items.some(i=>i.id==='little-reset')&&env.DIGITAL_DELIVERY_MODE==='download'&&!(await digitalExists(env)))fail('Digital file temporarily unavailable.',503);
+ if(body.amount!==q.amount)fail('Price changed; review your total before paying.',409);
+ const packed=JSON.stringify({items:body.items.map(i=>({id:i.id,quantity:i.quantity})),contact:c,...(q.promotion?{promotion:q.promotion,discount:CALENDAR_DISCOUNT}:{}),...(!env.OWNER_ORDER&&env.ORDER_SHEET_SYNC_REQUIRED==='true'?{orderSheetExport:true}:{}),...(env.OWNER_ORDER?{ownerOrder:true}:{})});
  const receipt='wtg_'+body.reference;
  const inserted=await env.DB.prepare('INSERT OR IGNORE INTO orders(reference,receipt,details,amount,shipping,status,created_at) VALUES(?,?,?,?,?,?,?)').bind(body.reference,receipt,packed,q.amount,q.shipping,'creating',new Date().toISOString()).run();
  if(inserted.meta?.changes!==1)fail('Order creation in progress. Please check your order status.',409);
@@ -100,7 +118,7 @@ async function makeCod(env,b){
  const q=quote(env,b.items);
  if(!q.physical||b.items.some(i=>i.id==='little-reset')||(cfg.codBasis==='subtotal'?q.subtotal:q.amount)>=cfg.codLimit)fail('COD is available only for eligible physical orders below ₹300.',400);
  if(b.amount!==q.amount)fail('Price changed; review your total.',409);
- const c=contact(b.contact,true),packed=JSON.stringify({items:b.items.map(i=>({id:i.id,quantity:i.quantity})),contact:c});
+ const c=contact(b.contact,true,env),packed=JSON.stringify({items:b.items.map(i=>({id:i.id,quantity:i.quantity})),contact:c});
  const existing=await getCod(env,b.reference);
  if(existing){if(existing.details!==packed||existing.amount!==q.amount)fail('Order details changed.',409);return codResult(existing);}
  await env.DB.prepare('INSERT OR IGNORE INTO cod_orders(reference,details,amount,shipping,status,created_at) VALUES(?,?,?,?,?,?)').bind(b.reference,packed,q.amount,q.shipping,'cod_pending',new Date().toISOString()).run();
@@ -124,6 +142,27 @@ async function digitalExists(env){
  if(env.DIGITAL_FILES)return !!(await env.DIGITAL_FILES.head('little-reset.zip'));
  return false;
 }
+// A scoped signed server-to-server append, with deduplication by order reference in the sheet.
+async function syncPaidOrder(env,r){
+ if(!sheetReady(env))return env.ORDER_SHEET_SYNC_REQUIRED!=='true';
+ if(!r||r.status!=='paid')return false;
+ const d=JSON.parse(r.details);if(d.ownerOrder||d.orderSheetExport!==true)return true;
+ const existing=await env.DB.prepare('SELECT reference FROM order_sheet_exports WHERE reference=?').bind(r.reference).first();if(existing)return true;
+ try{
+  const payload=JSON.stringify({reference:r.reference,paidAt:r.paid_at,method:'Razorpay',status:'Paid',paymentId:r.payment_id,items:d.items,amount:r.amount,shipping:r.shipping,discount:d.discount||0,contact:d.contact});
+  const timestamp=String(Date.now()),key=await crypto.subtle.importKey('raw',encoder.encode(env.ORDER_SHEET_HMAC_SECRET),{name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const signature=Array.from(new Uint8Array(await crypto.subtle.sign('HMAC',key,encoder.encode(timestamp+'\n'+payload))),b=>b.toString(16).padStart(2,'0')).join('');
+  const response=await fetch(env.ORDER_SHEET_WEBHOOK_URL,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({timestamp,payload,signature}),signal:AbortSignal.timeout(12000)});
+  if(!response.ok)return false;
+  const result=await response.json();if(result.ok!==true||result.reference!==r.reference)return false;
+  await env.DB.prepare('INSERT OR IGNORE INTO order_sheet_exports(reference,synced_at) VALUES (?,?)').bind(r.reference,new Date().toISOString()).run();return true;
+ }catch{return false}
+}
+async function retrySheetExports(env){
+ if(!sheetReady(env)||!env.DB)return;
+ const rows=await env.DB.prepare("SELECT o.* FROM orders o LEFT JOIN order_sheet_exports e ON e.reference=o.reference WHERE o.status='paid' AND e.reference IS NULL AND COALESCE(json_extract(o.details,'$.ownerOrder'),0)<>1 AND json_extract(o.details,'$.orderSheetExport')=1 ORDER BY o.paid_at LIMIT 20").bind().all();
+ for(const r of rows.results||[])await syncPaidOrder(env,r);
+}
 async function reconcile(env,r,paymentId){
  if(!payRe.test(paymentId))fail('Invalid payment.');
  const [order,payment]=await Promise.all([razor(env,'orders/'+r.razorpay_order_id),razor(env,'payments/'+paymentId)]);
@@ -133,7 +172,8 @@ async function reconcile(env,r,paymentId){
  await env.DB.prepare("UPDATE orders SET status='paid',payment_id=?,paid_at=COALESCE(paid_at,?) WHERE reference=? AND (payment_id IS NULL OR payment_id=?)").bind(paymentId,new Date().toISOString(),r.reference,paymentId).run();
  const saved=await getByRef(env,r.reference);
  if(saved.status!=='paid'||saved.payment_id!==paymentId)fail('Payment reconciliation conflict.',409);
- return {reference:r.reference,status:'paid',verified:true,amount:r.amount,paymentId,items:JSON.parse(r.details).items,digitalDownload:env.DIGITAL_DELIVERY_MODE==='download'&&JSON.parse(r.details).items.some(i=>i.id==='little-reset')};
+ const sheetSynced=await syncPaidOrder(env,saved).catch(()=>false);
+ return {reference:r.reference,status:'paid',verified:true,amount:r.amount,paymentId,sheetSynced,items:JSON.parse(r.details).items,digitalDownload:env.DIGITAL_DELIVERY_MODE==='download'&&JSON.parse(r.details).items.some(i=>i.id==='little-reset')};
 }
 async function verifyCheckout(env,b){
  if(!refRe.test(b.reference||'')||!orderRe.test(b.razorpay_order_id||'')||!payRe.test(b.razorpay_payment_id||''))fail('Invalid confirmation.');
@@ -156,6 +196,7 @@ async function webhook(request,env){
  if(!r)return json({received:true});
  const result=await reconcile(env,r,p.id);
  if(!result.verified)fail('Capture not confirmed; retry event.',503);
+ if(env.ORDER_SHEET_SYNC_REQUIRED==='true'&&!result.sheetSynced)fail('Order recorded; delivery-sheet sync pending. Retry event.',503);
  return json({received:true});
 }
 async function download(env,b){
@@ -253,10 +294,11 @@ async function handleRequest(request,env){
   if(path==='/download')return await download(env,b);
   if(!refRe.test(b.reference||''))fail('Invalid order reference.');
   const r=await getByRef(env,b.reference);if(!r){const cod=await getCod(env,b.reference);if(!cod)fail('Order not found.',404);return json(codResult(cod));}
+  if(r.status==='paid')await syncPaidOrder(env,r).catch(()=>false);
   return json({reference:r.reference,status:r.status,verified:r.status==='paid',amount:r.amount,paymentId:r.payment_id||null,...(r.status==='paid'?{items:JSON.parse(r.details).items,digitalDownload:env.DIGITAL_DELIVERY_MODE==='download'&&JSON.parse(r.details).items.some(i=>i.id==='little-reset')}: {})});
- }catch(e){if(String(e?.message||'').includes('WTG_CAPACITY_EXCEEDED'))return json({error:'Not enough pre-order capacity for the selected quantity. Please review availability or sign up for updates.'},409);return json({error:e.status?e.message:'Checkout temporarily unavailable.'},e.status||500)}
+ }catch(e){if(String(e?.message||'').includes('WTG_OFFER_SLOTS_HELD'))return json({error:'The remaining New Year offer slots are held. Refresh availability and review your total.'},409);if(String(e?.message||'').includes('WTG_CAPACITY_EXCEEDED'))return json({error:'Not enough pre-order capacity for the selected quantity. Please review availability or sign up for updates.'},409);return json({error:e.status?e.message:'Checkout temporarily unavailable.'},e.status||500)}
 }
-export default {async fetch(request,env){
+export default {async scheduled(_event,env,ctx){ctx.waitUntil(retrySheetExports(env))},async fetch(request,env){
  const response=await handleRequest(request,env);const headers=new Headers(response.headers);headers.delete('Access-Control-Allow-Origin');
  const allowed=storeOrigin(env)||ORIGIN;if(request.headers.get('Origin')===allowed)headers.set('Access-Control-Allow-Origin',allowed);
  return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
