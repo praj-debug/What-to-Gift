@@ -109,3 +109,33 @@ const capBody={reference:'2'.repeat(32),items:[{id:'calendar',quantity:1}],conta
 assert.equal((await request('/orders',capBody)).status,409);assert.equal(calls,preCalls);
 db.prepare("UPDATE preorder_capacity SET capacity=? WHERE product_id='calendar'").run(keep);
 console.log('PASS: public capacity gate and atomic database guard prevent a provider order when unavailable.');
+
+// New Year offer: single discounted calendar per successfully paid order, five durable slots.
+db.exec(readFileSync(new URL('./new-year-offer.sql',import.meta.url),'utf8'));
+const promoEnv={...env,SHIPPING_FEE_PAISE:'5000',PHYSICAL_DELIVERY_REGION:'Maharashtra',CALENDAR_NEW_YEAR_OFFER_ENABLED:'true',ORDER_SHEET_SYNC_REQUIRED:'true',ORDER_SHEET_WEBHOOK_URL:'https://script.google.com/macros/s/exampleFakeDeployment/exec',ORDER_SHEET_HMAC_SECRET:'mock-sheet-shared-key-for-tests-only-12345'};
+let sheetRequests=0, failSheet=false;const exported=new Map(), providerFetch=globalThis.fetch;
+globalThis.fetch=async(url,opts)=>{
+ if(url===promoEnv.ORDER_SHEET_WEBHOOK_URL){sheetRequests++;const b=JSON.parse(opts.body);assert.equal(b.signature,createHmac('sha256',promoEnv.ORDER_SHEET_HMAC_SECRET).update(b.timestamp+'\n'+b.payload).digest('hex'));const o=JSON.parse(b.payload);assert.equal(o.contact.deliveryState,'Maharashtra');assert.equal(o.status,'Paid');assert.equal(o.contact.deliveryPin,'400001');if(failSheet)return Response.json({ok:false});exported.set(o.reference,o);return Response.json({ok:true,reference:o.reference});}
+ return providerFetch(url,opts);
+};
+const conf=async()=>await(await request('/config',null,promoEnv)).json();
+assert.equal((await conf()).calendarOffer.available,5);assert.equal((await conf()).prices.calendar,29900);assert.equal((await conf()).cod,false);
+assert.equal((await (await request('/config',null,{...promoEnv,ORDER_SHEET_HMAC_SECRET:''})).json()).enabled,false);
+const promoRequest=(b,e=promoEnv)=>request('/orders',b,e,{'CF-Connecting-IP':'192.0.2.44'});
+const promoBody=i=>({reference:i.toString(16).padStart(32,'0'),items:[{id:'calendar',quantity:i===101?2:1}],contact,amount:i===101?49800:19900});
+assert.equal((await promoRequest({...promoBody(99),contact:{...contact,deliveryState:'Karnataka'}})).status,400);
+assert.equal((await promoRequest({...promoBody(100),amount:34900})).status,409);
+const pendingPromo=[];
+for(let i=101;i<=105;i++){const res=await promoRequest(promoBody(i));assert.equal(res.status,200);pendingPromo.push(await res.json());}
+assert.equal((await conf()).calendarOffer.available,0);assert.equal((await conf()).calendarOffer.reserved,5);assert(!(await conf()).products.includes('calendar'));
+assert.equal((await promoRequest(promoBody(106))).status,409);assert.equal((await promoRequest({...promoBody(106),amount:34900})).status,409);
+assert.equal((await promoRequest(promoBody(101))).status,200);assert.equal(sheetRequests,0);
+const verifyPromo=async(o,n)=>{const id='pay_PROMO'+n;payments[id]={id,order_id:o.orderId,amount:o.amount,currency:'INR',status:'captured',amount_refunded:0};orders[o.orderId].status='paid';orders[o.orderId].amount_paid=o.amount;return request('/verify',{reference:o.reference,razorpay_order_id:o.orderId,razorpay_payment_id:id,razorpay_signature:createHmac('sha256',secret).update(o.orderId+'|'+id).digest('hex')},promoEnv)};
+failSheet=true;const paidFirst=await (await verifyPromo(pendingPromo[0],1)).json();assert.equal(paidFirst.verified,true);assert.equal(paidFirst.sheetSynced,false);assert.equal(exported.size,0);
+failSheet=false;await worker.scheduled({},promoEnv,{waitUntil:p=>{globalThis.sheetRetry=p}});await globalThis.sheetRetry;assert.equal(exported.size,1);assert.equal(exported.get(pendingPromo[0].reference).discount,15000);assert.equal(exported.get(pendingPromo[0].reference).amount,49800);
+const oldRequests=sheetRequests;await verifyPromo(pendingPromo[0],1);assert.equal(sheetRequests,oldRequests); // replay does not duplicate
+for(let i=1;i<pendingPromo.length;i++)assert.equal((await (await verifyPromo(pendingPromo[i],i+1)).json()).sheetSynced,true);
+assert.equal(exported.size,5);assert.equal((await conf()).calendarOffer.paid,5);assert((await conf()).products.includes('calendar'));
+const sixth=await promoRequest({...promoBody(106),amount:34900});assert.equal(sixth.status,200);assert.equal((await sixth.json()).amount,34900);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM orders WHERE json_extract(details,'$.promotion')='new-year-2027'").get().n,5);
+console.log('PASS: five promotion slots enforced atomically, one discounted calendar per order, subsequent ₹299, Maharashtra restriction, signed paid-only spreadsheet export, retry and deduplication.');
