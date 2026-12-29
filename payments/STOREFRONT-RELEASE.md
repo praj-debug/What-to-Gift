@@ -1,12 +1,12 @@
-# Storefront launch candidate — 29 December 2026
+# Pre-order interest showcase — 29 December 2026
 
-The redesigned storefront is ready for a controlled preview. It is deliberately not a declaration that production payments, inventory or fulfilment are ready. The original production Worker, test Worker, private database, and existing policies are preserved.
+The redesigned storefront is published as a nontransactional pre-launch showcase. All three approved listings display Pre-order, inviting non-binding interest via an email draft only. No order, reserved inventory, shipping promise or payment is accepted. The public pages load no payment configuration or checkout code. It is deliberately not a declaration that production payments, inventory or fulfilment are ready. The original production Worker, test Worker, private database, and existing policies are preserved.
 
 ## Storefront settings and launch gates
 
 - Catalog: three approved products, ₹149 / ₹299 / ₹49 in assets/checkout-catalog.js. Server prices remain fixed in payments/live-worker.mjs and must be kept in sync.
 - Intended flat physical shipping: ₹50 (5000 paise), digital-only shipping ₹0. Checkout rejects a mismatched shipping fee. COD final total strictly less than ₹300, physical-only. No actual discount codes are approved yet; no client-side discount is applied.
-- Keep LIVE_CHECKOUT_ENABLED=false, COD_ENABLED=false and fulfilment flags disabled until readiness is confirmed. No preview product is represented as in stock.
+- Keep LIVE_CHECKOUT_ENABLED=false, COD_ENABLED=false and fulfilment flags disabled until readiness is confirmed. No product is represented as in stock. Public shopping cart and order tracking routes now provide information/support only; wishlist is device-local. The payment server and verification code are retained for future activation on a commerce-compatible host.
 - The account has a production Worker (with encrypted key material, webhook secret and D1 binding); actual Razorpay activation, webhook and payment capture are NOT verified by inspection. Never enter secrets in the repository.
 - Before enabling commerce: migrate the site to a commercial-compatible host such as Cloudflare Pages, configure custom domain and verified STORE_ORIGIN. GitHub Pages is nontransactional. Confirm the merchant account is activated and verified for the store domain. 
 - Confirm seller correspondence address, customer support phone, legal disclosures, current GST status and geographical fulfilment/tax obligations with a qualified professional. Existing pre-launch policy pages intentionally remain in force for the preview. Finalize before public checkout. India-only shipping is the intended scope, not a promise of nationwide serviceability.

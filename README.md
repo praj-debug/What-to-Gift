@@ -1,22 +1,15 @@
-# What To Gift? — The Gifting Store
+# What To Gift?™ — The Gifting Store
 
 *For every person. For every occasion.*
 
-An Indian personalised gifting storefront, helping people discover gifts based on recipient, age, occasion, interests, budget and preferences. Includes a curated sample catalogue, shortlist and corporate gifting brief.
+Nontransactional gifting catalogue by Prajakta Mane. The three listed products have approved prices and are marked Pre-order. Enquiries are non-binding, open a visitor's email app, and do not accept orders, payments or reserve stock. Wishlists remain on the visitor's device.
 
 ## Local preview
 
-Open `index.html` in a browser, or serve the repository with any static web server.
+Serve the repository with a static web server or open `index.html` in a browser.
 
-## Current status
+## Hosting and launch gates
 
-- Prototype: sample products and estimated prices, not confirmed inventory.
-- Shortlists are stored on the user's device. No live order submission or payment collection.
-- Razorpay integration, merchant verification, payment verification, order management and fulfilment are pending.
-- Do not commit payment gateway secrets. Use server-side secret storage when implementing checkout.
+The existing custom domain https://shopwhattogift.in is a pre-launch catalogue only. GitHub Pages is not an e-commerce host. Move to a commerce-compatible host and verify stock, delivery, merchant approval and server-side payment verification before enabling actual ordering. Keep production checkout disabled until the documented launch gates are met. See `payments/STOREFRONT-RELEASE.md`.
 
-## Hosting
-
-Storefront preview: https://what-to-gift-store.coiledegret512.chatgpt.site
-
-Keep commercial hosting separate from GitHub Pages. This repository contains the website source; updates to it do not automatically deploy the hosted preview.
+Never commit secrets to the repository.
