@@ -24,6 +24,15 @@ function config(env){
  const products=Object.keys(CATALOG).filter(id=>id==='little-reset'?online&&digital:(online||cod)&&physical);
  return {enabled:products.length>0,online,cod,codLimit:30000,codBasis,products,shippingFee:physical?fee:null,digitalDelivery:digital?env.DIGITAL_DELIVERY_LABEL.trim():null,digitalMode:digital?env.DIGITAL_DELIVERY_MODE:null,physicalDelivery:physical?env.PHYSICAL_DELIVERY_LABEL.trim():null};
 }
+async function publicConfig(env){
+ const cfg=config(env);
+ if(!cfg.enabled)return cfg;
+ try{
+  const rows=await env.DB.prepare('SELECT product_id,remaining FROM preorder_remaining').bind().all();
+  const available=new Set((rows.results||[]).filter(r=>Number.isSafeInteger(r.remaining)&&r.remaining>0).map(r=>r.product_id));
+  const products=cfg.products.filter(id=>available.has(id));return {...cfg,enabled:products.length>0,products};
+ }catch{return {...cfg,enabled:false,online:false,cod:false,products:[]}}
+}
 function quote(env,items){
  const cfg=config(env);
  if(!cfg.enabled)fail('Live checkout is not open.',503);
@@ -228,7 +237,7 @@ async function handleRequest(request,env){
   if(path==='/admin/upload-journal')return await uploadJournal(request,env);
   if(request.headers.get('Origin')!==(storeOrigin(env)||ORIGIN))return json({error:'Origin not allowed.'},403);
   if(request.method==='OPTIONS')return new Response(null,{status:204,headers:json({}).headers});
-  if(path==='/config'&&request.method==='GET')return json(config(env));
+  if(path==='/config'&&request.method==='GET')return json(await publicConfig(env));
   if(request.method!=='POST')return json({error:'Method not allowed.'},405);
   if(!['/orders','/verify','/status','/download','/cod'].includes(path))return json({error:'Not found.'},404);
   if(!env.DB)return json({error:'Order database not configured.'},503);
@@ -237,13 +246,13 @@ async function handleRequest(request,env){
   const raw=await request.text();if(raw.length>8192)fail('Request too large.',413);
   let b;try{b=JSON.parse(raw)}catch{fail('Invalid JSON.')}
   if(!b||typeof b!=='object'||Array.isArray(b))fail('Invalid request.');
-  if(path==='/orders'||path==='/cod'){await limitCheckout(request,env);return json(path==='/orders'?await makeOrder(env,b):await makeCod(env,b));}
+  if(path==='/orders'||path==='/cod'){const cfg=await publicConfig(env);if(!cfg.enabled){const existing=refRe.test(b.reference||'')&&(path==='/orders'?await getByRef(env,b.reference):await getCod(env,b.reference));if(!existing)return json({error:'Pre-order checkout is not open or capacity is not available.'},503)}await limitCheckout(request,env);return json(path==='/orders'?await makeOrder(env,b):await makeCod(env,b));}
   if(path==='/verify')return json(await verifyCheckout(env,b));
   if(path==='/download')return await download(env,b);
   if(!refRe.test(b.reference||''))fail('Invalid order reference.');
   const r=await getByRef(env,b.reference);if(!r){const cod=await getCod(env,b.reference);if(!cod)fail('Order not found.',404);return json(codResult(cod));}
   return json({reference:r.reference,status:r.status,verified:r.status==='paid',amount:r.amount,paymentId:r.payment_id||null,...(r.status==='paid'?{items:JSON.parse(r.details).items,digitalDownload:env.DIGITAL_DELIVERY_MODE==='download'&&JSON.parse(r.details).items.some(i=>i.id==='little-reset')}: {})});
- }catch(e){return json({error:e.status?e.message:'Checkout temporarily unavailable.'},e.status||500)}
+ }catch(e){if(String(e?.message||'').includes('WTG_CAPACITY_EXCEEDED'))return json({error:'Not enough pre-order capacity for the selected quantity. Please review availability or sign up for updates.'},409);return json({error:e.status?e.message:'Checkout temporarily unavailable.'},e.status||500)}
 }
 export default {async fetch(request,env){
  const response=await handleRequest(request,env);const headers=new Headers(response.headers);headers.delete('Access-Control-Allow-Origin');

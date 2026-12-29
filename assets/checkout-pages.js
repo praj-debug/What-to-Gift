@@ -17,7 +17,7 @@
   $('shortCount').textContent=count(shortlist);$('cartCount').textContent=count(cart);
   const isShort=page==='shortlist',basket=isShort?shortlist:cart,items=selected(basket),list=$('list');
   $('itemCount').textContent=count(basket)+' '+(count(basket)===1?'item':'items');list.replaceChildren();
-  if(!items.length){const empty=text('div','','empty');empty.append(text('h2',isShort?'Your shortlist is empty':'Your cart is empty'),text('p',isShort?'Explore the store and shortlist your favourite gifts.':'Review your shortlist and add the gifts you want to buy.'));const a=text('a',isShort?'Explore gifts':'Open shortlist','primary');a.href=isShort?'index.html#gift-finder':'shortlist.html';empty.append(a);list.append(empty)}
+  if(!items.length){const empty=text('div','','empty');empty.append(text('h2',isShort?'Your shortlist is empty':'Your cart is empty'),text('p',isShort?'Explore the store and shortlist your favourite gifts.':'Review your shortlist and add the gifts you want to buy.'));const a=text('a',isShort?'Explore gifts':'Open shortlist','primary');a.href=isShort?'index.html#collection':'shortlist.html';empty.append(a);list.append(empty)}
   for(const g of items){
    const item=text('article','','item'),thumb=text('div','','thumb'),img=imgFor(g);if(img){const image=document.createElement('img');image.alt=g.name;image.src=img;image.loading='lazy';image.onerror=()=>{image.remove();thumb.textContent=g.icon||'🎁'};thumb.append(image)}else thumb.textContent=g.icon||'🎁';
    const body=text('div','',''),title=text('div',g.name,'itemName'),meta=text('div',(g.actual?money(g.price):'Est. '+money(g.price))+' / gift · '+(g.digital?'Digital journal':g.actual?'Physical product':'Custom concept'),'itemMeta'),actions=text('div','','itemActions');
@@ -65,7 +65,7 @@
    else if(!items.length)showNotice('Add gifts from your shortlist to proceed.');
    else if(!a.actual)showNotice('Remove estimated concept gifts before checkout. Contact us for a custom quote.');
    else if(showcaseHost)showNotice('Checkout preview. Live payment will be available on the commercial storefront after activation.');
-   else if(!cfg?.enabled)showNotice('Online payments and order placement are not yet active. Contact the store for assistance.');
+   else if(!cfg?.enabled)showNotice('Online payments and order placement are not yet active. Sign up for availability updates below.');
    else if(!a.feeMatches)showNotice('The payment server must confirm the ₹50 shipping fee. Checkout is temporarily unavailable.');
    else if(!a.valid)showNotice('Some products are unavailable for purchase.');
    else if(!a.online&&!a.cod)showNotice('No payment method is available for this cart.');
@@ -92,8 +92,8 @@
   let handled=false;modalOpen=true;busy=true;render();message('Opening secure Razorpay checkout…');
   const rz=new window.Razorpay({key:order.keyId,amount:order.amount,currency:'INR',order_id:order.orderId,name:'What to Gift | The Gifting Store',description:'Order '+order.reference,theme:{color:'#76293e'},prefill,
    handler:async value=>{handled=true;modalOpen=false;message('Verifying your payment…');try{const data=await post('/verify',{reference:order.reference,...value});if(data.verified&&data.status==='paid')success(data,false);else message('Payment not yet confirmed. Check order status; please do not pay twice.')}catch(e){message(e.message+' Check existing order status before paying again.','error')}finally{if(!modalOpen)busy=false;render()}},
-   modal:{ondismiss:()=>{if(!handled){modalOpen=false;busy=false;message('Checkout closed. Check the existing order status before retrying.');render()}}}});
-  rz.on('payment.failed',()=>message('Payment failed or was interrupted. Retry inside Razorpay or close it and check status.','error'));try{rz.open()}catch(e){modalOpen=false;throw e}
+   modal:{ondismiss:()=>{if(!handled){modalOpen=false;busy=false;message('Checkout closed. Check your existing order status before retrying. Not ready to buy? You can sign up for updates below.');render()}}}});
+  rz.on('payment.failed',()=>message('Payment failed or was interrupted. Retry inside Razorpay or close it and check status. You can also sign up for updates below.','error'));try{rz.open()}catch(e){modalOpen=false;throw e}
  }
  async function checkStatus(){
   if(!pending||busy)return;busy=true;render();message('Checking your existing order…');

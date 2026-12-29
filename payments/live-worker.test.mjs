@@ -3,8 +3,8 @@ import {createHmac} from 'node:crypto';
 import {DatabaseSync} from 'node:sqlite';
 import {readFileSync} from 'node:fs';
 import worker from './live-worker.mjs';
-const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));db.exec(readFileSync(new URL('./cod-migration.sql',import.meta.url),'utf8'));
-const DB={prepare(sql){return {bind(...args){const s=db.prepare(sql);return {first:async()=>s.get(...args)||null,run:async()=>({meta:{changes:Number(s.run(...args).changes)}})}}}}};
+const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('./schema.sql',import.meta.url),'utf8'));db.exec(readFileSync(new URL('./cod-migration.sql',import.meta.url),'utf8'));db.exec(readFileSync(new URL('./preorder-capacity.sql',import.meta.url),'utf8'));db.exec("INSERT INTO preorder_capacity VALUES ('calendar',100),('futures',100),('little-reset',100)");
+const DB={prepare(sql){return {bind(...args){const s=db.prepare(sql);return {first:async()=>s.get(...args)||null,all:async()=>({results:s.all(...args)}),run:async()=>({meta:{changes:Number(s.run(...args).changes)}})}}}}};
 const secret='mock-test-secret-not-real',whsecret='mock-webhook-secret-not-real',origin='https://mock-wtg.pages.dev';
 const env={DB,STORE_ORIGIN:origin,RAZORPAY_KEY_ID:'rzp_live_mockonly',RAZORPAY_KEY_SECRET:secret,RAZORPAY_WEBHOOK_SECRET:whsecret,LIVE_CHECKOUT_ENABLED:'true',DIGITAL_FULFILMENT_ENABLED:'true',DIGITAL_DELIVERY_LABEL:'Download after verified payment',DIGITAL_DELIVERY_MODE:'download',DIGITAL_FILES:{head:async()=>({}),get:async()=>({body:new Uint8Array([1,2,3])})},PHYSICAL_FULFILMENT_ENABLED:'true',PHYSICAL_DELIVERY_LABEL:'Delivery arranged by store',SHIPPING_FEE_PAISE:'5900',COD_ENABLED:'true',COD_LIMIT_BASIS:'total'};
 let seq=0,orders={},payments={},calls=0;
@@ -100,3 +100,12 @@ const onlyDigital={reference:'1'.repeat(32),items:[{id:'little-reset',quantity:1
 assert.equal((await (await ownerReq('orders',onlyDigital)).json()).shipping,0);
 assert.equal((await (await request('/config',null,ownerEnv)).json()).enabled,false);
 console.log('PASS: owner-only token + expiry + exact host/origin, public checkout closed, verified live credential lookup, 3 item prices, flat shipping, quantity and Maharashtra constraints, marked owner order, signature, capture and private status.');
+
+// Stock gate: zero capacity is absent from public config; attempts are rejected before accessing the provider.
+const keep=db.prepare("SELECT capacity FROM preorder_capacity WHERE product_id='calendar'").get().capacity;
+db.prepare("UPDATE preorder_capacity SET capacity=0 WHERE product_id='calendar'").run();
+const capConfig=await (await request('/config')).json();assert(!capConfig.products.includes('calendar'));
+const capBody={reference:'2'.repeat(32),items:[{id:'calendar',quantity:1}],contact,amount:20800};const preCalls=calls;
+assert.equal((await request('/orders',capBody)).status,409);assert.equal(calls,preCalls);
+db.prepare("UPDATE preorder_capacity SET capacity=? WHERE product_id='calendar'").run(keep);
+console.log('PASS: public capacity gate and atomic database guard prevent a provider order when unavailable.');
