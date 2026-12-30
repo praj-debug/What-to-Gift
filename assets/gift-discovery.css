@@ -1,0 +1,40 @@
+/* Gift discovery storefront — What To Gift? brand, independent of commerce logic. */
+.gift-hero{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:stretch;min-height:340px;margin-block:26px 30px;background:#f3e2dc;border:1px solid #e4d2ca;border-radius:9px;overflow:hidden}
+.gift-hero-copy{padding:clamp(28px,5vw,70px);display:flex;flex-direction:column;justify-content:center}
+.gift-hero .eyebrow{margin-bottom:14px;color:#722f37}
+.gift-hero h1{font-size:clamp(40px,5.4vw,72px);line-height:1.05;letter-spacing:-.04em}
+.gift-hero h1 em{font-weight:400}
+.gift-hero-lead{font-size:16px;max-width:34ch;line-height:1.6;margin-top:20px}
+.gift-hero-actions{display:flex;align-items:center;gap:18px;flex-wrap:wrap;margin-top:23px}
+.gift-hero-photo{min-width:0;position:relative;min-height:310px}
+.gift-hero-photo img{display:block;width:100%;height:100%;position:absolute;inset:0;object-fit:cover;object-position:center}
+.discovery-categories{padding-block:45px 40px}
+.discovery-categories .section-head,.discovery-shop-heading{margin-bottom:21px}
+.discovery-categories .section-head h2,.discovery-shop-heading h2{font-size:clamp(29px,3.5vw,44px)}
+.discovery-categories .section-head p,.discovery-shop-heading p{margin-top:8px}
+.discovery-category-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.discovery-category{display:flex;flex-direction:column;overflow:hidden;border:1px solid #e2d6d3;border-radius:7px;transition:box-shadow .2s,transform .2s;background:#fffdf9;min-width:0}
+.discovery-category:hover{transform:translateY(-3px);box-shadow:0 8px 24px #722f3714}
+.discovery-card-image{height:clamp(125px,17vw,198px);padding:11px;display:flex;align-items:center;justify-content:center}
+.discovery-card-image img{width:100%;height:100%;object-fit:contain;display:block}
+.discovery-calendar .discovery-card-image{background:#efd6dd}
+.discovery-futures .discovery-card-image{background:#e7d7ca}
+.discovery-digital .discovery-card-image{background:#dbe3d6}
+.discovery-card-label{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:14px 17px;color:#722f37}
+.discovery-card-label strong{font-weight:600;line-height:1.25;font-size:15px}
+.discovery-card-label span{font-size:19px;line-height:1}
+.discovery-category[aria-current="true"]{outline:2px solid var(--wine);outline-offset:2px}
+#collection.collection-section{padding-block:38px 62px}
+.discovery-filter{display:grid;grid-template-columns:1.35fr 1fr 1.25fr .95fr 1.05fr;gap:12px;padding:16px;background:#fffdf9;border:1px solid var(--line);border-radius:7px;scroll-margin-top:100px}
+.discovery-filter .field>span{font-size:12px;color:var(--wine);font-weight:650}
+.discovery-filter .field input,.discovery-filter .field select{border-radius:4px;background:#fff;min-height:45px;font-size:13px}
+.discovery-filter-meta{display:flex;justify-content:space-between;align-items:center;gap:8px;margin:16px 1px;color:var(--muted);font-size:13px}
+.discovery-filter-meta button{border:0;background:transparent;color:var(--wine);font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px;padding:5px 0}
+.discovery-empty{background:#fffdf9;text-align:center;border:1px dashed var(--line);border-radius:7px;padding:32px;margin:16px 0}
+.discovery-empty strong{color:var(--wine)}
+.discovery-empty p{margin:5px 0 15px}
+#collection .product{border-radius:7px}
+#collection .product-img img{aspect-ratio:1.24}
+@media(max-width:1020px){.gift-hero-copy{padding:35px}.gift-hero{min-height:300px}.discovery-filter{grid-template-columns:repeat(3,minmax(0,1fr))}.discovery-sort{grid-column:auto}}
+@media(max-width:700px){.gift-hero{grid-template-columns:1fr;margin-block:16px 20px}.gift-hero-copy{padding:26px 22px 29px}.gift-hero h1{font-size:clamp(42px,10.5vw,54px)}.gift-hero-lead{font-size:14px;margin-top:13px}.gift-hero-actions{gap:13px;margin-top:18px}.gift-hero-actions .btn{padding-inline:15px}.gift-hero-photo{min-height:0;aspect-ratio:1.72}.discovery-categories{padding-block:30px 25px}.discovery-category-grid{gap:8px}.discovery-card-image{height:105px;padding:6px}.discovery-card-label{padding:10px 8px;align-items:start}.discovery-card-label strong{font-size:11px}.discovery-card-label span{font-size:14px}#collection.collection-section{padding-block:27px 40px}.discovery-filter{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:12px}.discovery-filter label:first-child{grid-column:1/-1}.discovery-filter .field input,.discovery-filter .field select{font-size:12px;padding-inline:8px}.discovery-filter-meta{margin:12px 1px}.discovery-shop-heading p{font-size:14px}.discovery-empty{padding:24px 15px}}
+@media(prefers-reduced-motion:reduce){.discovery-category{transition:none}}
