@@ -11,6 +11,37 @@
   const $=id=>document.getElementById('discovery-'+id);
   const inputs=['search','recipient','occasion','budget','sort'].map($);
   if(inputs.some(x=>!x))return;
+  // Guided shopping: show clear, optional next steps based on the shopper's intent.
+  const heroActions=document.querySelector('.gift-hero-actions');
+  if(heroActions){
+    const quick=document.createElement('div');
+    quick.className='gift-quick-choices';
+    quick.setAttribute('role','group');
+    quick.setAttribute('aria-label','Choose a gift by purpose');
+    const prompt=document.createElement('p');
+    prompt.textContent='What kind of gift feels right?';
+    prompt.style.cssText='margin:20px 0 9px;font-weight:600;color:var(--wine);font-size:13px';
+    quick.append(prompt);
+    const choices=document.createElement('div');
+    choices.style.cssText='display:flex;flex-wrap:wrap;gap:8px';
+    const options=[
+      ['calendar','calendar-product','Plan a fresh start'],
+      ['futures','futures-product','Give a keepsake'],
+      ['little-reset','journal-product','A little self-care']
+    ];
+    for(const [id,anchor,label] of options){
+      if(!byId.has(id)||!document.getElementById(anchor))continue;
+      const a=document.createElement('a');
+      a.href='#'+anchor;
+      a.dataset.discoveryCategory=id;
+      a.className='btn secondary';
+      a.style.cssText='font-size:12px;padding:9px 12px;min-height:40px';
+      a.textContent=label;
+      choices.append(a);
+    }
+    quick.append(choices);
+    if(choices.children.length)heroActions.before(quick);
+  }
   const categories=[...document.querySelectorAll('[data-discovery-category]')];
   let category='';
   // Match the current displayed price, including a live introductory offer.
@@ -44,6 +75,7 @@
   form.addEventListener('submit',e=>{e.preventDefault();apply()});
   inputs.forEach(x=>x.addEventListener(x.type==='search'?'input':'change',apply));
   $('clear').addEventListener('click',clear);
+  heroActions?.querySelector('a[href="#collection"]')?.addEventListener('click',clear);
   $('reset').addEventListener('click',()=>{clear();$('search').focus()});
   categories.forEach(a=>a.addEventListener('click',e=>{
     if(e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||e.button!==0)return;
