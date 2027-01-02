@@ -48,7 +48,7 @@
  function pendingSave(ref,context){pending=ref;ctx=context||null;try{if(ref)sessionStorage.setItem(KEYS.ref,ref);else sessionStorage.removeItem(KEYS.ref);if(ctx)sessionStorage.setItem(KEYS.ctx,JSON.stringify(ctx));else sessionStorage.removeItem(KEYS.ctx)}catch{}}
  function availability(items){
   const physical=items.some(i=>!i.digital),actual=items.length>0&&items.every(i=>i.actual),valid=actual&&!!cfg?.enabled&&items.every(i=>cfg.products?.includes(i.id)&&(!Number.isSafeInteger(cfg.remaining?.[i.id])||i.quantity<=cfg.remaining[i.id])),shipping=physical&&Number.isSafeInteger(cfg?.shippingFee)&&cfg.shippingFee>=0?cfg.shippingFee:0;
-  const feeMatches=!physical||(Number.isSafeInteger(cfg?.shippingFee)&&cfg.shippingFee>=0&&cfg.shippingFee<=1000000),pricesMatch=items.every(i=>Number.isSafeInteger(livePrices?.[i.id])),subtotal=sum(items,true)*100,amount=subtotal+shipping;
+  const feeMatches=!physical||(Number.isSafeInteger(cfg?.shippingFee)&&cfg.shippingFee>=0&&cfg.shippingFee<=1000000),pricesMatch=livePrices===null||items.every(i=>Number.isSafeInteger(livePrices?.[i.id])),subtotal=sum(items,true)*100,amount=subtotal+shipping;
   return {physical,actual,valid:valid&&feeMatches&&pricesMatch,feeMatches,shipping,subtotal,amount,online:valid&&feeMatches&&pricesMatch&&cfg.online===true};
  }
  function showNotice(msg,kind=''){const n=$('checkoutNotice');n.textContent=msg;n.className='notice'+(kind?' '+kind:'')}
@@ -60,7 +60,7 @@
   if(offerNote){offerNote.hidden=!discount;offerNote.textContent=discount?'New Year saving applied: '+money(discount)+' (one calendar per paid order).':'';}
   const region=$('deliveryRegion');if(region)region.textContent='Delivery in '+(cfg?.deliveryRegion||'Maharashtra');
   const state=form.elements.deliveryState;if(state){state.value=cfg?.deliveryRegion==='India'?'Maharashtra':(cfg?.deliveryRegion||'Maharashtra');state.readOnly=cfg?.deliveryRegion!=='India';}
-  $('subtotal').textContent=money(a.subtotal/100);$('shipping').textContent=a.physical&&!a.feeMatches?'Confirmed at checkout':a.shipping?money(a.shipping/100):'Free';$('total').textContent=money(a.amount/100);$('deliveryEstimate').textContent=cfg?.enabled?[a.physical?cfg.physicalDelivery:null,items.some(i=>i.digital)?cfg.digitalDelivery:null].filter(Boolean).join(' · '):'Estimated total · checkout is not open.';
+  $('subtotal').textContent=money(a.subtotal/100);$('shipping').textContent=a.physical&&!a.feeMatches?'Confirmed at checkout':a.shipping?money(a.shipping/100):'Free';$('total').textContent=money(a.amount/100);$('deliveryEstimate').textContent=cfg?.enabled?[a.physical?cfg.physicalDelivery:null,items.some(i=>i.digital)?cfg.digitalDelivery:null].filter(Boolean).join(' · '):'Estimated total · checking payment availability.';
   $('shippingFields').hidden=!a.physical;$('shippingFields').disabled=!a.physical;form.hidden=!items.length||!!pending||!a.online;
   online.disabled=!a.online;online.checked=true;
   if(!noticeOverride){
@@ -68,7 +68,7 @@
    else if(!items.length)showNotice('Add gifts from your shortlist to proceed.');
    else if(!a.actual)showNotice('Remove estimated concept gifts before checkout. Contact us for a custom quote.');
    else if(showcaseHost)showNotice('Checkout preview. Live payment will be available on the commercial storefront after activation.');
-   else if(!cfg?.enabled)showNotice('Online payments and order placement are not yet active. Sign up for availability updates below.');
+   else if(!cfg?.enabled)showNotice('Online checkout is temporarily unavailable. Please try again later.');
    else if(!a.feeMatches)showNotice('The payment server must confirm the shipping fee. Checkout is temporarily unavailable.');
    else if(!a.valid)showNotice(items.some(i=>i.id==='calendar')&&calendarOffer&&calendarOffer.paid<calendarOffer.limit&&calendarOffer.available===0?'All New Year offer slots are temporarily held in checkout. Check back soon.':'Some products or quantities are unavailable. Reduce the quantity or sign up for availability updates.');
    else if(!a.online)showNotice('No payment method is available for this cart.');
